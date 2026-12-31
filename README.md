@@ -1,53 +1,81 @@
-# หารกัน
+# หารกัน (Harn Kan)
 
-Mobile-first expense-splitting PWA for couples and small groups, with multi-currency conversion and monthly analytics.
+The name is Thai for _split it together_. หารกัน is a web app for splitting expenses with a partner or a group of friends. It works on a phone, installs to the home screen, and has a Thai interface.
 
 ## Features
 
-- **Google Sign-In** — Auth.js v5 with encrypted `HttpOnly` JWT sessions and editable display nickname.
-- **Spaces & Invites** — Create shared couple or trip/group spaces, manage settings, leave/delete spaces, and join via invite link.
-- **Flexible Splitting** — Split expenses equally, 100% owed, exact amounts, percentages, shares, or itemized bills (with SC% & VAT%).
-- **Multi-Currency FX** — Automatic currency conversion into each space's base currency with historical rate caching and manual override.
-- **Balances & Settle Up** — Real-time net balances, settlement tracking (excluded from spending charts), and debt simplification for groups with >2 members.
-- **Monthly Analytics** — Total household spending, personal share, MoM % change, category breakdown, and 6M/12M trend chart.
-- **Extras** — Recurring bills, receipt attachments, comments & activity feed, search/filters with CSV export, dark/light theme, and optional PWA Web Push notifications.
+- **Groups.** Create a group for two people or more, and invite others with a link. Members sign in with Google.
+- **Expenses.** Split a bill equally, by exact amount, percentage, or shares, or have one person owe all of it. An itemized bill splits each item, and adds the service charge and VAT.
+- **Currencies.** An expense in another currency converts to the group's currency at the rate for that date. You can also enter the rate yourself. The group's currency can't change after the group has expenses, transfers, or recurring bills.
+- **Balances.** The home page shows what you owe or get back, and a short list of transfers that settles the group.
+- **Transfers.** A transfer counts from the moment someone records it. The receiver can reject it, and the person who recorded it can undo it.
+- **Recurring bills.** Weekly, biweekly, monthly, and yearly bills become expenses on their due date.
+- **Monthly summary.** See the total, your share, the change from the month before, the categories, and a chart of 6 or 12 months.
+- **Notifications.** Members can get a push notification when someone adds, edits, or deletes an expense, or records or undoes a transfer.
+- **More.** Receipt photos, comments, an activity history, search, CSV export, and light and dark themes.
 
-## Tech Stack
+## Tech stack
 
-Next.js 15 (App Router) · TypeScript · Tailwind CSS · Neon PostgreSQL · Drizzle ORM · Auth.js v5 · TanStack Query
+Next.js 15 with the App Router, TypeScript, Tailwind CSS, Neon PostgreSQL, Drizzle, Auth.js v5, and TanStack Query. Exchange rates come from [Frankfurter](https://frankfurter.dev).
 
-## Getting Started
+## Get started
 
-1. Install dependencies:
+1. Install the dependencies:
+
    ```bash
    npm install
    ```
 
-2. Copy `.env.example` to `.env.local` and configure:
-   - **Required:** `DATABASE_URL`, `AUTH_SECRET`, `AUTH_URL`, `AUTH_GOOGLE_ID`, `AUTH_GOOGLE_SECRET`
-   - **Optional:** `CRON_SECRET` (recurring cron job), `NEXT_PUBLIC_VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY` / `VAPID_SUBJECT` (Web Push)
+2. Copy `.env.example` to `.env.local`, and set these variables:
 
-3. Create the tables and default categories in a new database:
+   | Variable | Required | Purpose |
+   |---|---|---|
+   | `DATABASE_URL` | Yes | Neon PostgreSQL connection string |
+   | `AUTH_SECRET` | Yes | Key that encrypts the sessions |
+   | `AUTH_URL` | Yes | URL of the app |
+   | `AUTH_GOOGLE_ID`, `AUTH_GOOGLE_SECRET` | Yes | Google OAuth 2.0 client |
+   | `CRON_SECRET` | For recurring bills | Key for the daily job that adds due bills |
+   | `NEXT_PUBLIC_VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` | For notifications | Web Push keys |
+   | `VAPID_SUBJECT` | No | Contact address that the push services see |
+
+   `.env.example` has the commands that generate the keys and the redirect URI for Google. Use a test database for development, because the local app writes to the database in `DATABASE_URL`.
+
+3. Create the tables and the default categories in a new database:
+
    ```bash
    npm run db:push
    npm run db:seed
    ```
-   To update an existing database, run `npm run db:migrate` instead.
 
 4. Start the development server:
+
    ```bash
    npm run dev
    ```
 
-## Scripts
+## Update an existing database
+
+When a new version changes the tables, run the migration before you deploy that version:
 
 ```bash
-npm run dev         # Start local dev server
-npm run build       # Production build
-npm run test        # Run unit tests (Vitest)
-npm run typecheck   # TypeScript check
-npm run lint        # ESLint check
-npm run db:push     # Create the tables in a new database
-npm run db:seed     # Add the default categories
-npm run db:migrate  # Update an existing database & seed categories
+npm run db:migrate
 ```
+
+The script reads `DATABASE_URL` from the environment or from `.env.local`, and doesn't read `.env`. It's safe to run more than once.
+
+## Deploy
+
+The app runs on Vercel. `vercel.json` schedules the recurring bills job every day at 01:00 UTC, which is 08:00 in Thailand. The job returns an error when `CRON_SECRET` isn't set.
+
+## Scripts
+
+| Command | What it does |
+|---|---|
+| `npm run dev` | Starts the development server |
+| `npm run build` | Creates a production build |
+| `npm run test` | Runs the unit tests |
+| `npm run typecheck` | Checks the types |
+| `npm run lint` | Runs ESLint |
+| `npm run db:push` | Creates the tables in a new database |
+| `npm run db:seed` | Adds the default categories |
+| `npm run db:migrate` | Updates an existing database and adds the default categories |
