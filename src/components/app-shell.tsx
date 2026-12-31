@@ -3,12 +3,14 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { useQueryClient } from "@tanstack/react-query";
 import {
   BarChart3,
   ChevronDown,
   Home,
   Plus,
   ReceiptText,
+  RefreshCw,
   Settings,
   Users,
 } from "lucide-react";
@@ -26,7 +28,15 @@ const NAV_ITEMS = [
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const { groups, activeGroupId, activeGroup, setActiveGroupId, openAddExpense } = useWorkspace();
+  const queryClient = useQueryClient();
   const [pendingHref, setPendingHref] = useState<string | null>(null);
+  const [refreshing, setRefreshing] = useState(false);
+
+  const handleRefresh = async () => {
+    setRefreshing(true);
+    await queryClient.invalidateQueries();
+    setRefreshing(false);
+  };
 
   useEffect(() => {
     setPendingHref(null);
@@ -82,6 +92,16 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             )}
           </div>
 
+          <button
+            type="button"
+            onClick={() => void handleRefresh()}
+            disabled={refreshing}
+            aria-label="Refresh"
+            className="ml-auto flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-ink-muted hover:bg-surface-muted hover:text-ink transition-colors"
+          >
+            <RefreshCw className={`h-4 w-4 ${refreshing ? "animate-spin" : ""}`} />
+          </button>
+
           {/* Desktop Navigation */}
           <nav className="hidden items-center gap-1 md:flex" aria-label="Main navigation">
             {NAV_ITEMS.map((item) => {
@@ -130,7 +150,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             href="/groups"
             prefetch={true}
             onClick={() => handleNavClick("/groups")}
-            className={`flex items-center gap-1 rounded-xl border px-2.5 py-1.5 text-xs font-medium transition-colors md:hidden ${
+            className={`flex shrink-0 items-center gap-1 rounded-xl border px-2.5 py-1.5 text-xs font-medium transition-colors md:hidden ${
               activePath === "/groups"
                 ? "border-brand bg-brand-soft text-brand"
                 : "border-line text-ink-muted hover:text-ink"
