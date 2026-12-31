@@ -152,7 +152,6 @@ export function WorkspaceProvider({
 
   const closeExpenseSheet = useCallback(() => {
     setExpenseSheetOpen(false);
-    setEditingExpense(null);
   }, []);
 
   const openSettleUp = useCallback(
