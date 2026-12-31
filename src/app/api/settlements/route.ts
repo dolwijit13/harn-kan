@@ -2,7 +2,9 @@ import { desc, eq, inArray } from "drizzle-orm";
 import { z } from "zod";
 import { getDb } from "@/db";
 import { groupMembers, groups, settlements, users } from "@/db/schema";
+import { logActivity } from "@/lib/activity";
 import { centsToDecimal, decimalToCents } from "@/lib/money";
+import { notifyGroupMembers } from "@/lib/push";
 import { createSettlementSchema } from "@/lib/validators";
 import {
   enforceRateLimit,
@@ -111,6 +113,23 @@ export async function POST(request: Request) {
         createdBy: user.id,
       })
       .returning();
+
+    void logActivity({
+      groupId: parsed.groupId,
+      actorId: user.id,
+      action: "settlement_created",
+      entityType: "settlement",
+      entityId: created.id,
+      summary: `Recorded settlement of ${created.amountBase} ${created.currency}`,
+    });
+
+    void notifyGroupMembers({
+      groupId: parsed.groupId,
+      excludeUserId: user.id,
+      title: "Settlement Recorded",
+      body: `${user.name ?? "Someone"} recorded a settlement of ${created.amountBase} ${created.currency}`,
+      url: "/expenses",
+    });
 
     return jsonNoStore(
       {

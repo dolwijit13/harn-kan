@@ -17,6 +17,14 @@ export const decimalAmountSchema = z
     message: "Amount must be between 0.01 and 99,999,999.99",
   });
 
+export const percentageZeroToHundredSchema = z
+  .string()
+  .trim()
+  .regex(/^\d+(?:\.\d{1,2})?$/, "Enter a valid percentage (0 to 100)")
+  .refine((val) => Number(val) >= 0 && Number(val) <= 100, {
+    message: "Percentage must be between 0 and 100",
+  });
+
 export const decimalRateSchema = z
   .string()
   .trim()
@@ -46,7 +54,28 @@ export const splitTypeSchema = z.enum([
   "percentage",
   "shares",
   "full_owed",
+  "itemized",
 ]);
+
+export const standardSplitTypeSchema = z.enum([
+  "equal",
+  "exact",
+  "percentage",
+  "shares",
+  "full_owed",
+]);
+
+export const itemizedItemSchema = z.object({
+  name: z.string().trim().min(1, "Item name is required").max(80),
+  amount: decimalAmountSchema,
+  assignedUserIds: z.array(z.string().uuid()).min(1, "Assign at least one member"),
+});
+
+export const itemizedDataSchema = z.object({
+  items: z.array(itemizedItemSchema).min(1, "Add at least one item").max(60),
+  serviceChargePct: percentageZeroToHundredSchema.default("0"),
+  vatPct: percentageZeroToHundredSchema.default("0"),
+});
 
 export const updateProfileSchema = z.object({
   name: z.string().trim().min(1, "Name is required").max(80).optional(),
@@ -73,21 +102,44 @@ export const expenseParticipantSchema = z.object({
   value: splitValueSchema.optional(),
 });
 
-export const createExpenseSchema = z.object({
-  groupId: z.string().uuid(),
-  description: z.string().trim().min(1, "Description is required").max(120),
-  originalAmount: decimalAmountSchema,
-  originalCurrency: currencyCodeSchema,
-  exchangeRate: decimalRateSchema.optional(),
-  paidBy: z.string().uuid(),
-  splitType: splitTypeSchema,
-  categoryId: z.string().uuid(),
-  expenseDate: isoDateSchema,
-  note: z.string().trim().max(500).optional().nullable(),
-  participants: z.array(expenseParticipantSchema).min(1).max(30),
-});
+export const createExpenseSchema = z
+  .object({
+    groupId: z.string().uuid(),
+    description: z.string().trim().min(1, "Description is required").max(120),
+    originalAmount: decimalAmountSchema,
+    originalCurrency: currencyCodeSchema,
+    exchangeRate: decimalRateSchema.optional(),
+    paidBy: z.string().uuid(),
+    splitType: splitTypeSchema,
+    categoryId: z.string().uuid(),
+    expenseDate: isoDateSchema,
+    note: z.string().trim().max(500).optional().nullable(),
+    participants: z.array(expenseParticipantSchema).min(1).max(30),
+    itemizedData: itemizedDataSchema.optional().nullable(),
+  })
+  .refine(
+    (data) => data.splitType !== "itemized" || Boolean(data.itemizedData?.items.length),
+    { message: "Itemized bill requires at least one line item" }
+  );
 
-export const updateExpenseSchema = createExpenseSchema.omit({ groupId: true });
+export const updateExpenseSchema = z
+  .object({
+    description: z.string().trim().min(1, "Description is required").max(120),
+    originalAmount: decimalAmountSchema,
+    originalCurrency: currencyCodeSchema,
+    exchangeRate: decimalRateSchema.optional(),
+    paidBy: z.string().uuid(),
+    splitType: splitTypeSchema,
+    categoryId: z.string().uuid(),
+    expenseDate: isoDateSchema,
+    note: z.string().trim().max(500).optional().nullable(),
+    participants: z.array(expenseParticipantSchema).min(1).max(30),
+    itemizedData: itemizedDataSchema.optional().nullable(),
+  })
+  .refine(
+    (data) => data.splitType !== "itemized" || Boolean(data.itemizedData?.items.length),
+    { message: "Itemized bill requires at least one line item" }
+  );
 
 export const createSettlementSchema = z
   .object({
@@ -101,3 +153,51 @@ export const createSettlementSchema = z
   .refine((data) => data.fromUserId !== data.toUserId, {
     message: "Payer and recipient must be different members",
   });
+
+export const createCommentSchema = z.object({
+  body: z.string().trim().min(1, "Comment cannot be empty").max(500),
+});
+
+export const recurringFrequencySchema = z.enum([
+  "weekly",
+  "biweekly",
+  "monthly",
+  "yearly",
+]);
+
+export const createRecurringSchema = z.object({
+  groupId: z.string().uuid(),
+  description: z.string().trim().min(1, "Description is required").max(120),
+  originalAmount: decimalAmountSchema,
+  originalCurrency: currencyCodeSchema,
+  paidBy: z.string().uuid(),
+  splitType: standardSplitTypeSchema.default("equal"),
+  participants: z.array(expenseParticipantSchema).min(1).max(30),
+  categoryId: z.string().uuid(),
+  frequency: recurringFrequencySchema.default("monthly"),
+  nextRunDate: isoDateSchema,
+  note: z.string().trim().max(500).optional().nullable(),
+});
+
+export const updateRecurringSchema = z.object({
+  isActive: z.boolean().optional(),
+  nextRunDate: isoDateSchema.optional(),
+  frequency: recurringFrequencySchema.optional(),
+  description: z.string().trim().min(1).max(120).optional(),
+  originalAmount: decimalAmountSchema.optional(),
+  note: z.string().trim().max(500).optional().nullable(),
+});
+
+export const pushSubscriptionSchema = z.object({
+  endpoint: z.string().url().max(1000).refine((url) => url.startsWith("https://"), {
+    message: "Push endpoint must use HTTPS",
+  }),
+  keys: z.object({
+    p256dh: z.string().min(10).max(500),
+    auth: z.string().min(6).max(200),
+  }),
+});
+
+export const pushUnsubscribeSchema = z.object({
+  endpoint: z.string().url().max(1000),
+});

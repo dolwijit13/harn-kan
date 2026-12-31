@@ -2,8 +2,10 @@ import { and, eq, isNull } from "drizzle-orm";
 import { z } from "zod";
 import { getDb } from "@/db";
 import { categories, expenses, expenseSplits, groupMembers, groups } from "@/db/schema";
+import { logActivity } from "@/lib/activity";
 import { getExchangeRate } from "@/lib/fx";
 import {
+  calculateItemizedSplits,
   calculateSplits,
   centsToDecimal,
   convertToBaseCents,
@@ -50,7 +52,6 @@ export async function PATCH(
     const body = await request.json();
     const parsed = updateExpenseSchema.parse(body);
 
-    // Parallelize independent metadata lookups.
     const [groupRows, members, categoryRows] = await Promise.all([
       db
         .select({ defaultCurrency: groups.defaultCurrency })
@@ -81,6 +82,15 @@ export async function PATCH(
         throw new HttpError(400, "All split participants must be members of this group");
       }
     }
+    if (parsed.splitType === "itemized" && parsed.itemizedData) {
+      for (const item of parsed.itemizedData.items) {
+        for (const uid of item.assignedUserIds) {
+          if (!memberSet.has(uid)) {
+            throw new HttpError(400, "All item assignees must be members of this group");
+          }
+        }
+      }
+    }
 
     const baseCurrency = groupRow.defaultCurrency;
     let exchangeRateStr: string;
@@ -93,17 +103,32 @@ export async function PATCH(
       exchangeRateStr = fx.rate;
     }
 
-    const originalCents = decimalToCents(parsed.originalAmount);
-    const baseCents = convertToBaseCents(originalCents, exchangeRateStr);
-
+    let originalCents: number;
+    let baseCents: number;
     let calculatedSplits;
+
     try {
-      calculatedSplits = calculateSplits({
-        baseAmountCents: baseCents,
-        splitType: parsed.splitType,
-        participants: parsed.participants,
-        paidByUserId: parsed.paidBy,
-      });
+      if (parsed.splitType === "itemized" && parsed.itemizedData) {
+        const res = calculateItemizedSplits({
+          items: parsed.itemizedData.items,
+          serviceChargePct: parsed.itemizedData.serviceChargePct,
+          vatPct: parsed.itemizedData.vatPct,
+          exchangeRate: exchangeRateStr,
+          paidByUserId: parsed.paidBy,
+        });
+        originalCents = res.totalOriginalCents;
+        baseCents = res.baseAmountCents;
+        calculatedSplits = res.splits;
+      } else {
+        originalCents = decimalToCents(parsed.originalAmount);
+        baseCents = convertToBaseCents(originalCents, exchangeRateStr);
+        calculatedSplits = calculateSplits({
+          baseAmountCents: baseCents,
+          splitType: parsed.splitType,
+          participants: parsed.participants,
+          paidByUserId: parsed.paidBy,
+        });
+      }
     } catch (e) {
       throw new HttpError(400, e instanceof Error ? e.message : "Invalid split calculation");
     }
@@ -123,6 +148,7 @@ export async function PATCH(
           categoryId: parsed.categoryId,
           expenseDate: parsed.expenseDate,
           note: parsed.note ?? null,
+          itemizedData: parsed.splitType === "itemized" ? (parsed.itemizedData ?? null) : null,
           updatedAt: new Date(),
         })
         .where(eq(expenses.id, expenseId)),
@@ -137,6 +163,15 @@ export async function PATCH(
         shareValue: s.shareValue,
       }))
     );
+
+    void logActivity({
+      groupId: existing.groupId,
+      actorId: user.id,
+      action: "expense_updated",
+      entityType: "expense",
+      entityId: expenseId,
+      summary: `Updated "${parsed.description}" (${centsToDecimal(baseCents)} ${baseCurrency})`,
+    });
 
     return jsonNoStore({
       id: expenseId,
@@ -163,7 +198,11 @@ export async function DELETE(
 
     const db = getDb();
     const [existing] = await db
-      .select({ id: expenses.id, groupId: expenses.groupId })
+      .select({
+        id: expenses.id,
+        groupId: expenses.groupId,
+        description: expenses.description,
+      })
       .from(expenses)
       .where(and(eq(expenses.id, expenseId), isNull(expenses.deletedAt)))
       .limit(1);
@@ -175,6 +214,15 @@ export async function DELETE(
       .update(expenses)
       .set({ deletedAt: new Date(), updatedAt: new Date() })
       .where(eq(expenses.id, expenseId));
+
+    void logActivity({
+      groupId: existing.groupId,
+      actorId: user.id,
+      action: "expense_deleted",
+      entityType: "expense",
+      entityId: expenseId,
+      summary: `Deleted "${existing.description}"`,
+    });
 
     return jsonNoStore({ id: expenseId, deleted: true });
   } catch (err) {

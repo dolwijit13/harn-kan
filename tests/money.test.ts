@@ -1,11 +1,13 @@
 import { describe, expect, it } from "vitest";
 import {
+  calculateItemizedSplits,
   calculateMemberNetBalances,
   calculatePairwiseBalances,
   calculateSplits,
   centsToDecimal,
   convertToBaseCents,
   decimalToCents,
+  simplifyDebts,
 } from "@/lib/money";
 
 describe("money & multi-currency math", () => {
@@ -158,5 +160,54 @@ describe("money & multi-currency math", () => {
     );
     expect(full.me).toBe(0);
     expect(full.partner).toBe(0);
+  });
+
+  it("RQ_12: calculates itemized bill with Service Charge 10%, VAT 7%, and FX snapshot", () => {
+    const res = calculateItemizedSplits({
+      items: [
+        { name: "Steak", amount: "500.00", assignedUserIds: ["me"] },
+        { name: "Salad", amount: "300.00", assignedUserIds: ["partner"] },
+        { name: "Shared Wine", amount: "200.00", assignedUserIds: ["me", "partner"] },
+      ],
+      serviceChargePct: "10",
+      vatPct: "7",
+      exchangeRate: "1.000000",
+      paidByUserId: "me",
+    });
+
+    // Subtotal 1000.00 -> SC 100.00 -> preVAT 1100.00 -> VAT 77.00 -> Total 1177.00
+    expect(res.subtotalOriginalCents).toBe(100000);
+    expect(res.serviceChargeOriginalCents).toBe(10000);
+    expect(res.vatOriginalCents).toBe(7700);
+    expect(res.totalOriginalCents).toBe(117700);
+    expect(res.baseAmountCents).toBe(117700);
+
+    // me subtotal = 600 (60%), partner subtotal = 400 (40%)
+    expect(res.splits.reduce((s, r) => s + r.owedCents, 0)).toBe(117700);
+    expect(res.splits.find((s) => s.userId === "me")?.owedAmountBase).toBe("706.20");
+    expect(res.splits.find((s) => s.userId === "partner")?.owedAmountBase).toBe("470.80");
+  });
+
+  it("RQ_14: simplifies debts with minimum transfers and exact conservation", () => {
+    const transfers = simplifyDebts({
+      alice: 50000,
+      bob: -30000,
+      carol: -20000,
+    });
+    expect(transfers).toHaveLength(2);
+    expect(transfers).toEqual([
+      { fromUserId: "bob", toUserId: "alice", amountCents: 30000, amountBase: "300.00" },
+      { fromUserId: "carol", toUserId: "alice", amountCents: 20000, amountBase: "200.00" },
+    ]);
+
+    const transfers4 = simplifyDebts({
+      a: 40000,
+      b: 10000,
+      c: -35000,
+      d: -15000,
+    });
+    const totalOut = transfers4.reduce((s, t) => s + t.amountCents, 0);
+    expect(totalOut).toBe(50000);
+    expect(transfers4.length).toBeLessThanOrEqual(3);
   });
 });

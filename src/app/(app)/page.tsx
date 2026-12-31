@@ -192,6 +192,44 @@ export default function HomePage() {
         )}
       </section>
 
+      {/* Simplified Debts for >2-member groups */}
+      {activeGroup.members.length > 2 && activeGroup.simplifiedDebts.length > 0 && (
+        <section className="rounded-2xl border border-line bg-surface p-4 space-y-2.5">
+          <h2 className="text-xs font-semibold uppercase tracking-wider text-ink-muted">
+            Simplified Transfers ({activeGroup.simplifiedDebts.length})
+          </h2>
+          <ul className="space-y-2">
+            {activeGroup.simplifiedDebts.map((d) => (
+              <li
+                key={`${d.fromUserId}-${d.toUserId}`}
+                className="flex items-center justify-between gap-3 rounded-xl bg-surface-muted px-3 py-2 text-xs"
+              >
+                <span className="text-ink min-w-0 truncate">
+                  <strong className="font-semibold">{d.fromUserName ?? "Member"}</strong> pays{" "}
+                  <strong className="font-semibold">{d.toUserName ?? "Member"}</strong>{" "}
+                  <span className="font-semibold tabular-nums text-brand">
+                    {formatMoneyFromDecimal(d.amountBase, baseCurrency)}
+                  </span>
+                </span>
+                <button
+                  type="button"
+                  onClick={() =>
+                    openSettleUp({
+                      fromUserId: d.fromUserId,
+                      toUserId: d.toUserId,
+                      amount: d.amountBase,
+                    })
+                  }
+                  className="shrink-0 rounded-lg border border-line bg-surface px-2.5 py-1 text-[11px] font-semibold text-ink hover:bg-brand-soft hover:text-brand"
+                >
+                  Settle
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
       {/* Invite Partner Prompt when solo */}
       {activeGroup.members.length === 1 && (
         <section className="flex flex-col gap-3 rounded-2xl border border-dashed border-brand/40 bg-brand-soft/60 p-4 sm:flex-row sm:items-center sm:justify-between">

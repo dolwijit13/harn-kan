@@ -1,6 +1,7 @@
 import { eq } from "drizzle-orm";
 import { getDb } from "@/db";
 import { groupMembers, groups } from "@/db/schema";
+import { logActivity } from "@/lib/activity";
 import { joinGroupSchema } from "@/lib/validators";
 import {
   enforceRateLimit,
@@ -44,6 +45,15 @@ export async function POST(request: Request) {
         role: "member",
       })
       .onConflictDoNothing();
+
+    void logActivity({
+      groupId: group.id,
+      actorId: user.id,
+      action: "member_joined",
+      entityType: "group",
+      entityId: group.id,
+      summary: `${user.name ?? "A new member"} joined "${group.name}"`,
+    });
 
     return jsonNoStore({ group });
   } catch (err) {

@@ -34,7 +34,7 @@ const securityHeaders = [
       "default-src 'self'",
       scriptSrc,
       "style-src 'self' 'unsafe-inline'",
-      "img-src 'self' data: https://lh3.googleusercontent.com",
+      "img-src 'self' data: blob: https://lh3.googleusercontent.com",
       "font-src 'self' data:",
       connectSrc,
       "frame-ancestors 'none'",

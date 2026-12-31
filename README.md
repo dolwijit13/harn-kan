@@ -4,17 +4,25 @@ Couple-first, multi-currency expense-splitting Web App (PWA for iOS & Android) i
 
 Built with **Next.js 15 (App Router, TypeScript)**, **Neon PostgreSQL**, **Drizzle ORM**, **Auth.js v5 (Google OAuth)**, **Tailwind CSS**, and **Recharts**.
 
-## Phase 1 MVP Features
+## Features (`RQ_01`–`RQ_15` Complete)
 
-* **Google Authentication** (`Auth.js v5` + persistent `HttpOnly` database session)
-* **User Settings & Default Currency** (pre-selected when logging expenses, light/dark/system theme)
-* **Couple Space & Groups** (1-on-1 starter space + create Trip/Group spaces + shareable invite links)
-* **Add / Edit / Soft-Delete Expenses** (description, date, category, payer, note)
-* **5 Split Modes**: `Equal`, `Exact`, `Percentage`, `Shares`, `100% Owed` (exact integer-cent math with deterministic remainder allocation)
-* **Multi-Currency + FX Snapshot**: auto-fetches historical ECB rates via Frankfurter API (cached in DB) with manual rate override for YouTrip/credit card rates
-* **Net Balance & Settle Up**: full/partial settlements stored separately so they never inflate monthly spending analytics
-* **Monthly Analytics**: Household total, My Share vs Partner Share, MoM % change, Category Donut Chart, 6M/12M Trend Bar Chart
-* **Mobile-First PWA**: installable on iOS Safari & Android Chrome (`manifest.webmanifest` + static Service Worker)
+* **Core Splitwise Parity (Phase 1)**
+  * Google Authentication (`Auth.js v5` + encrypted `HttpOnly` JWT session)
+  * User Settings & Default Currency (pre-selected on Add Expense, Light/Dark/System theme)
+  * Couple Space & Groups (1-on-1 starter space + create Trip/Group spaces + shareable invite links)
+  * Add / Edit / Soft-Delete Expenses with 5 split modes (`Equal`, `Exact`, `Percentage`, `Shares`, `100% Owed`)
+  * Multi-Currency + Historical FX Snapshot (Frankfurter API + DB cache + manual override)
+  * Net Balance & Settle Up (full/partial settlements excluded from analytics)
+  * Monthly Analytics (Household total, My Share vs Partner Share, MoM % change, Category Donut, 6M/12M Trend Bar Chart)
+  * Mobile-First PWA (`manifest.webmanifest` + Service Worker + iOS/Android safe-area)
+* **Smart & Pro Features (Phase 2)**
+  * **Activity Log & Expense Comments** (`RQ_10`)
+  * **Recurring Expenses** (`weekly`, `biweekly`, `monthly`, `yearly` + Vercel Cron `/api/cron/recurring` + manual Run Due Now) (`RQ_11`)
+  * **Receipt Attachments** (client-side compression, magic-byte validation, authenticated Blob preview) & **Itemized Bill Split** (per-item assignees + Service Charge % + VAT %) (`RQ_12`)
+  * **Search, Multi-Filter (Month / Category / Currency) & CSV Export** (UTF-8 BOM + formula-injection neutralization) (`RQ_13`)
+* **Group & Notifications (Phase 3)**
+  * **Simplify Debts** (greedy min-cash-flow transfers for >2-member groups with 1-click Settle) (`RQ_14`)
+  * **Web Push Notifications (PWA)** via `web-push` & VAPID (`RQ_15`)
 
 ## Local Setup
 
@@ -22,23 +30,15 @@ Built with **Next.js 15 (App Router, TypeScript)**, **Neon PostgreSQL**, **Drizz
    ```bash
    npm install
    ```
-
-2. Create `.env.local` from `.env.example`:
-   ```bash
-   cp .env.example .env.local
-   ```
-   Fill in:
-   * `DATABASE_URL` — Neon PostgreSQL connection string (`?sslmode=require`)
-   * `AUTH_SECRET` — generate via `openssl rand -base64 32`
-   * `AUTH_GOOGLE_ID` & `AUTH_GOOGLE_SECRET` — from Google Cloud Console (OAuth 2.0 Client ID)
-   * Authorized Redirect URI: `http://localhost:3000/api/auth/callback/google`
-
-3. Push schema & seed default categories:
+2. Configure `.env.local` (from `.env.example`):
+   * Required: `DATABASE_URL`, `AUTH_SECRET`, `AUTH_URL`, `AUTH_GOOGLE_ID`, `AUTH_GOOGLE_SECRET`
+   * Optional (Recurring Cron): `CRON_SECRET` (`openssl rand -hex 32`)
+   * Optional (Web Push): `NEXT_PUBLIC_VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` (`npx web-push generate-vapid-keys`)
+3. Push schema & seed categories:
    ```bash
    npm run db:push
    npm run db:seed
    ```
-
 4. Run dev server:
    ```bash
    npm run dev
@@ -46,21 +46,16 @@ Built with **Next.js 15 (App Router, TypeScript)**, **Neon PostgreSQL**, **Drizz
 
 ## Deploy to Vercel + Neon (\$0/month Free Tier)
 
-1. Create a free PostgreSQL database on [Neon](https://neon.tech) and copy the connection string.
-2. Import this GitHub repository into [Vercel](https://vercel.com).
-3. Add environment variables in Vercel Project Settings:
-   * `DATABASE_URL`
-   * `AUTH_SECRET`
-   * `AUTH_GOOGLE_ID`
-   * `AUTH_GOOGLE_SECRET`
-4. Add your production Google OAuth Redirect URI in Google Cloud Console:
-   * `https://<your-vercel-domain>/api/auth/callback/google`
-5. Run `npm run db:push && npm run db:seed` against your production `DATABASE_URL` once.
+1. Import this GitHub repository into [Vercel](https://vercel.com).
+2. Add the environment variables from `.env.example` in Vercel Project Settings.
+3. Add `https://<your-vercel-domain>/api/auth/callback/google` in Google Cloud Console OAuth Redirect URIs.
+4. `vercel.json` configures a daily Cron job calling `/api/cron/recurring` at `01:00 UTC`.
+5. Run `npm run db:push && npm run db:seed` against your Neon `DATABASE_URL` after schema updates.
 
 ## Verification Commands
 
 ```bash
-npm run test       # Vitest unit tests (money math, FX snapshot, splits, analytics)
+npm run test       # Vitest unit tests
 npm run typecheck  # TypeScript strict check
 npm run lint       # ESLint check
 npm run build      # Production Next.js build

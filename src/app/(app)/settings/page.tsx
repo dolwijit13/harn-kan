@@ -4,9 +4,21 @@ import { useEffect, useState } from "react";
 import { useTheme } from "next-themes";
 import { signOut } from "next-auth/react";
 import { useQueryClient } from "@tanstack/react-query";
-import { Check, LogOut, Smartphone } from "lucide-react";
+import { Bell, Check, LogOut, Smartphone } from "lucide-react";
 import { useWorkspace } from "@/components/workspace-provider";
 import { SUPPORTED_CURRENCIES } from "@/lib/currencies";
+
+function urlBase64ToUint8Array(base64String: string): Uint8Array<ArrayBuffer> {
+  const padding = "=".repeat((4 - (base64String.length % 4)) % 4);
+  const base64 = (base64String + padding).replace(/-/g, "+").replace(/_/g, "/");
+  const rawData = window.atob(base64);
+  const buffer = new ArrayBuffer(rawData.length);
+  const outputArray = new Uint8Array(buffer);
+  for (let i = 0; i < rawData.length; ++i) {
+    outputArray[i] = rawData.charCodeAt(i);
+  }
+  return outputArray;
+}
 
 export default function SettingsPage() {
   const { me, invalidateWorkspace } = useWorkspace();
@@ -19,11 +31,38 @@ export default function SettingsPage() {
   const [saved, setSaved] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  const [pushSupported, setPushSupported] = useState(false);
+  const [pushConfigured, setPushConfigured] = useState<boolean | null>(null);
+  const [pushPublicKey, setPushPublicKey] = useState<string | null>(null);
+  const [pushSubscribed, setPushSubscribed] = useState(false);
+  const [pushBusy, setPushBusy] = useState(false);
+  const [pushNote, setPushNote] = useState<string | null>(null);
+
   useEffect(() => {
     if (!me) return;
     setName(me.name ?? "");
     setDefaultCurrency(me.defaultCurrency ?? "THB");
   }, [me]);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const supported = "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
+    setPushSupported(supported);
+    if (!supported) return;
+
+    fetch("/api/push/public-key", { cache: "no-store" })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data: { configured?: boolean; publicKey?: string | null } | null) => {
+        setPushConfigured(Boolean(data?.configured));
+        setPushPublicKey(data?.publicKey ?? null);
+      })
+      .catch(() => setPushConfigured(false));
+
+    navigator.serviceWorker.ready
+      .then((reg) => reg.pushManager.getSubscription())
+      .then((sub) => setPushSubscribed(Boolean(sub)))
+      .catch(() => setPushSubscribed(false));
+  }, []);
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -50,6 +89,52 @@ export default function SettingsPage() {
       setError(err instanceof Error ? err.message : "Failed to save settings");
     } finally {
       setSaving(false);
+    }
+  };
+
+  const handleTogglePush = async () => {
+    if (!pushSupported || !pushPublicKey) return;
+    setPushBusy(true);
+    setPushNote(null);
+    try {
+      const reg = await navigator.serviceWorker.ready;
+      const existing = await reg.pushManager.getSubscription();
+
+      if (existing) {
+        await fetch("/api/push/subscribe", {
+          method: "DELETE",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ endpoint: existing.endpoint }),
+        });
+        await existing.unsubscribe();
+        setPushSubscribed(false);
+        setPushNote("Push notifications disabled.");
+      } else {
+        const permission = await Notification.requestPermission();
+        if (permission !== "granted") {
+          setPushNote("Notification permission was denied in browser settings.");
+          return;
+        }
+        const sub = await reg.pushManager.subscribe({
+          userVisibleOnly: true,
+          applicationServerKey: urlBase64ToUint8Array(pushPublicKey),
+        });
+        const res = await fetch("/api/push/subscribe", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(sub.toJSON()),
+        });
+        if (!res.ok) {
+          const body = (await res.json().catch(() => ({}))) as { error?: string };
+          throw new Error(body.error ?? "Failed to enable push notifications");
+        }
+        setPushSubscribed(true);
+        setPushNote("Push notifications enabled on this device.");
+      }
+    } catch (err) {
+      setPushNote(err instanceof Error ? err.message : "Unable to update notification settings.");
+    } finally {
+      setPushBusy(false);
     }
   };
 
@@ -116,6 +201,43 @@ export default function SettingsPage() {
           {saving ? "Saving..." : saved ? "Saved" : "Save Preferences"}
         </button>
       </form>
+
+      {/* Web Push Notifications */}
+      <section className="space-y-3 rounded-2xl border border-line bg-surface p-5">
+        <div className="flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2">
+            <Bell className="h-4 w-4 text-brand" />
+            <h2 className="text-sm font-semibold text-ink">Push Notifications (PWA)</h2>
+          </div>
+
+          {pushSupported && pushConfigured && (
+            <button
+              type="button"
+              onClick={() => void handleTogglePush()}
+              disabled={pushBusy}
+              className={`rounded-xl px-3 py-1.5 text-xs font-semibold transition-colors disabled:opacity-60 ${
+                pushSubscribed
+                  ? "border border-line bg-surface-muted text-ink hover:bg-owe-soft hover:text-owe"
+                  : "bg-brand text-white hover:bg-brand-hover"
+              }`}
+            >
+              {pushBusy ? "Updating..." : pushSubscribed ? "Disable" : "Enable"}
+            </button>
+          )}
+        </div>
+
+        <p className="text-xs text-ink-muted leading-relaxed">
+          {!pushSupported
+            ? "Web Push is not supported in this browser. On iOS 16.4+, Add to Home Screen first."
+            : pushConfigured === false
+              ? "Server VAPID keys are not set yet. Add NEXT_PUBLIC_VAPID_PUBLIC_KEY and VAPID_PRIVATE_KEY to enable alerts."
+              : "Get notified when your partner logs a new expense or settles up."}
+        </p>
+
+        {pushNote && (
+          <p className="text-xs font-medium text-brand">{pushNote}</p>
+        )}
+      </section>
 
       {/* Theme */}
       <section className="space-y-3 rounded-2xl border border-line bg-surface p-5">

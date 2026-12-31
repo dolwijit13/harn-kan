@@ -247,7 +247,7 @@ export function calculateSplits(params: {
     });
   }
 
-  // splitType === "full_owed": non-payer(s) owe 100% (if single target selected, they owe 100%).
+  // splitType === "full_owed" | "itemized" fallback: non-payer(s) owe 100% (if single target selected, they owe 100%).
   const targets = sorted.filter((p) => p.userId !== paidByUserId);
   const effectiveTargets = targets.length > 0 ? targets : sorted;
   const allocated = distributeProportionally(
@@ -265,6 +265,166 @@ export function calculateSplits(params: {
       shareValue: "100.0000",
     };
   });
+}
+
+export interface ItemizedCalcItem {
+  name: string;
+  amount: string;
+  assignedUserIds: string[];
+}
+
+export interface ItemizedCalcResult {
+  subtotalOriginalCents: number;
+  serviceChargeOriginalCents: number;
+  vatOriginalCents: number;
+  totalOriginalCents: number;
+  baseAmountCents: number;
+  splits: CalculatedSplit[];
+}
+
+/**
+ * Exact integer-cent itemized split with proportional Service Charge & VAT distribution.
+ * Always guarantees sum(splits.owedCents) === baseAmountCents.
+ */
+export function calculateItemizedSplits(params: {
+  items: ItemizedCalcItem[];
+  serviceChargePct: string;
+  vatPct: string;
+  exchangeRate: string;
+  paidByUserId: string;
+}): ItemizedCalcResult {
+  const { items, serviceChargePct, vatPct, exchangeRate, paidByUserId } = params;
+
+  if (items.length === 0) {
+    throw new Error("Add at least one bill item.");
+  }
+
+  const scScaled = decimalToScaled(serviceChargePct || "0", 4);
+  const vatScaled = decimalToScaled(vatPct || "0", 4);
+  if (scScaled < 0n || scScaled > 100n * SCALE_4) {
+    throw new Error("Service charge % must be between 0 and 100.");
+  }
+  if (vatScaled < 0n || vatScaled > 100n * SCALE_4) {
+    throw new Error("VAT % must be between 0 and 100.");
+  }
+
+  const userSubtotalCents = new Map<string, number>();
+  let subtotalOriginalCents = 0;
+
+  for (const item of items) {
+    const amountCents = decimalToCents(item.amount);
+    if (amountCents <= 0) {
+      throw new Error(`Item "${item.name || "Untitled"}" must have an amount greater than zero.`);
+    }
+    const uniqueUsers = Array.from(new Set(item.assignedUserIds));
+    if (uniqueUsers.length === 0) {
+      throw new Error(`Assign at least one member to "${item.name || "Untitled"}".`);
+    }
+
+    subtotalOriginalCents += amountCents;
+    const itemWeights = uniqueUsers
+      .sort((a, b) => {
+        if (a === paidByUserId && b !== paidByUserId) return -1;
+        if (b === paidByUserId && a !== paidByUserId) return 1;
+        return a.localeCompare(b);
+      })
+      .map((userId) => ({ userId, weight: 1n }));
+
+    const allocatedItem = distributeProportionally(amountCents, itemWeights, paidByUserId);
+    for (const [uid, cents] of allocatedItem.entries()) {
+      userSubtotalCents.set(uid, (userSubtotalCents.get(uid) ?? 0) + cents);
+    }
+  }
+
+  const hundredScaled = 100n * SCALE_4;
+  const subBig = BigInt(subtotalOriginalCents);
+  const scBig = (subBig * scScaled + hundredScaled / 2n) / hundredScaled;
+  const preVatBig = subBig + scBig;
+  const vatBig = (preVatBig * vatScaled + hundredScaled / 2n) / hundredScaled;
+
+  const serviceChargeOriginalCents = Number(scBig);
+  const vatOriginalCents = Number(vatBig);
+  const totalOriginalCents = subtotalOriginalCents + serviceChargeOriginalCents + vatOriginalCents;
+  const baseAmountCents = convertToBaseCents(totalOriginalCents, exchangeRate);
+
+  const entries = Array.from(userSubtotalCents.entries())
+    .sort(([a], [b]) => {
+      if (a === paidByUserId && b !== paidByUserId) return -1;
+      if (b === paidByUserId && a !== paidByUserId) return 1;
+      return a.localeCompare(b);
+    })
+    .map(([userId, cents]) => ({ userId, weight: BigInt(cents), origSubtotal: cents }));
+
+  const allocatedBase = distributeProportionally(baseAmountCents, entries, paidByUserId);
+  const splits: CalculatedSplit[] = entries.map((e) => {
+    const owed = allocatedBase.get(e.userId) ?? 0;
+    return {
+      userId: e.userId,
+      owedCents: owed,
+      owedAmountBase: centsToDecimal(owed),
+      shareValue: centsToDecimal(e.origSubtotal),
+    };
+  });
+
+  return {
+    subtotalOriginalCents,
+    serviceChargeOriginalCents,
+    vatOriginalCents,
+    totalOriginalCents,
+    baseAmountCents,
+    splits,
+  };
+}
+
+export interface SimplifiedDebt {
+  fromUserId: string;
+  toUserId: string;
+  amountCents: number;
+  amountBase: string;
+}
+
+/**
+ * Greedy min-cash-flow simplification for groups with >2 members.
+ * Input net balances: positive = owed to user, negative = user owes others.
+ */
+export function simplifyDebts(memberNetBalances: Record<string, number>): SimplifiedDebt[] {
+  const creditors: Array<{ userId: string; amount: number }> = [];
+  const debtors: Array<{ userId: string; amount: number }> = [];
+
+  for (const [userId, raw] of Object.entries(memberNetBalances)) {
+    const cents = Math.round(raw);
+    if (cents > 0) creditors.push({ userId, amount: cents });
+    else if (cents < 0) debtors.push({ userId, amount: -cents });
+  }
+
+  creditors.sort((a, b) => b.amount - a.amount || a.userId.localeCompare(b.userId));
+  debtors.sort((a, b) => b.amount - a.amount || a.userId.localeCompare(b.userId));
+
+  const transfers: SimplifiedDebt[] = [];
+  let ci = 0;
+  let di = 0;
+
+  while (ci < creditors.length && di < debtors.length) {
+    const creditor = creditors[ci];
+    const debtor = debtors[di];
+    const settle = Math.min(creditor.amount, debtor.amount);
+
+    if (settle > 0) {
+      transfers.push({
+        fromUserId: debtor.userId,
+        toUserId: creditor.userId,
+        amountCents: settle,
+        amountBase: centsToDecimal(settle),
+      });
+    }
+
+    creditor.amount -= settle;
+    debtor.amount -= settle;
+    if (creditor.amount === 0) ci += 1;
+    if (debtor.amount === 0) di += 1;
+  }
+
+  return transfers;
 }
 
 export interface BalanceExpenseInput {

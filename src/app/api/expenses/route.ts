@@ -2,14 +2,17 @@ import { eq } from "drizzle-orm";
 import { z } from "zod";
 import { getDb } from "@/db";
 import { categories, expenses, expenseSplits, groupMembers, groups } from "@/db/schema";
+import { logActivity } from "@/lib/activity";
 import { getExchangeRate } from "@/lib/fx";
 import {
+  calculateItemizedSplits,
   calculateSplits,
   centsToDecimal,
   convertToBaseCents,
   decimalToCents,
 } from "@/lib/money";
-import { createExpenseSchema, monthSchema } from "@/lib/validators";
+import { notifyGroupMembers } from "@/lib/push";
+import { createExpenseSchema, currencyCodeSchema, monthSchema } from "@/lib/validators";
 import { getGroupExpensesForUser } from "@/lib/workspace-queries";
 import {
   enforceRateLimit,
@@ -34,10 +37,14 @@ export async function GET(request: Request) {
     const groupId = groupIdQuerySchema.parse(searchParams.get("groupId"));
     const monthParam = searchParams.get("month");
     const categoryParam = searchParams.get("categoryId");
+    const currencyParam = searchParams.get("currency");
+    const searchParam = searchParams.get("search");
     const limitParam = searchParams.get("limit");
 
     const month = monthParam ? monthSchema.parse(monthParam) : undefined;
     const categoryId = categoryParam ? categoryFilterSchema.parse(categoryParam) : undefined;
+    const currency = currencyParam ? currencyCodeSchema.parse(currencyParam) : undefined;
+    const search = searchParam ? searchParam.slice(0, 80) : undefined;
     const limit = limitParam ? limitQuerySchema.parse(limitParam) : undefined;
 
     const items = await getGroupExpensesForUser({
@@ -45,6 +52,8 @@ export async function GET(request: Request) {
       groupId,
       month,
       categoryId,
+      currency,
+      search,
       limit,
     });
 
@@ -66,10 +75,9 @@ export async function POST(request: Request) {
     await requireGroupMember(user.id, parsed.groupId);
     const db = getDb();
 
-    // Parallelize independent metadata lookups.
     const [groupRows, members, categoryRows] = await Promise.all([
       db
-        .select({ id: groups.id, defaultCurrency: groups.defaultCurrency })
+        .select({ id: groups.id, defaultCurrency: groups.defaultCurrency, name: groups.name })
         .from(groups)
         .where(eq(groups.id, parsed.groupId))
         .limit(1),
@@ -97,6 +105,15 @@ export async function POST(request: Request) {
         throw new HttpError(400, "All split participants must be members of this group");
       }
     }
+    if (parsed.splitType === "itemized" && parsed.itemizedData) {
+      for (const item of parsed.itemizedData.items) {
+        for (const uid of item.assignedUserIds) {
+          if (!memberSet.has(uid)) {
+            throw new HttpError(400, "All item assignees must be members of this group");
+          }
+        }
+      }
+    }
 
     const baseCurrency = groupRow.defaultCurrency;
     let exchangeRateStr: string;
@@ -109,17 +126,32 @@ export async function POST(request: Request) {
       exchangeRateStr = fx.rate;
     }
 
-    const originalCents = decimalToCents(parsed.originalAmount);
-    const baseCents = convertToBaseCents(originalCents, exchangeRateStr);
-
+    let originalCents: number;
+    let baseCents: number;
     let calculatedSplits;
+
     try {
-      calculatedSplits = calculateSplits({
-        baseAmountCents: baseCents,
-        splitType: parsed.splitType,
-        participants: parsed.participants,
-        paidByUserId: parsed.paidBy,
-      });
+      if (parsed.splitType === "itemized" && parsed.itemizedData) {
+        const res = calculateItemizedSplits({
+          items: parsed.itemizedData.items,
+          serviceChargePct: parsed.itemizedData.serviceChargePct,
+          vatPct: parsed.itemizedData.vatPct,
+          exchangeRate: exchangeRateStr,
+          paidByUserId: parsed.paidBy,
+        });
+        originalCents = res.totalOriginalCents;
+        baseCents = res.baseAmountCents;
+        calculatedSplits = res.splits;
+      } else {
+        originalCents = decimalToCents(parsed.originalAmount);
+        baseCents = convertToBaseCents(originalCents, exchangeRateStr);
+        calculatedSplits = calculateSplits({
+          baseAmountCents: baseCents,
+          splitType: parsed.splitType,
+          participants: parsed.participants,
+          paidByUserId: parsed.paidBy,
+        });
+      }
     } catch (e) {
       throw new HttpError(400, e instanceof Error ? e.message : "Invalid split calculation");
     }
@@ -139,6 +171,7 @@ export async function POST(request: Request) {
         categoryId: parsed.categoryId,
         expenseDate: parsed.expenseDate,
         note: parsed.note ?? null,
+        itemizedData: parsed.splitType === "itemized" ? (parsed.itemizedData ?? null) : null,
         createdBy: user.id,
       })
       .returning({ id: expenses.id });
@@ -151,6 +184,23 @@ export async function POST(request: Request) {
         shareValue: s.shareValue,
       }))
     );
+
+    void logActivity({
+      groupId: parsed.groupId,
+      actorId: user.id,
+      action: "expense_created",
+      entityType: "expense",
+      entityId: inserted.id,
+      summary: `Added "${parsed.description}" (${centsToDecimal(baseCents)} ${baseCurrency})`,
+    });
+
+    void notifyGroupMembers({
+      groupId: parsed.groupId,
+      excludeUserId: user.id,
+      title: `${groupRow.name} · New Expense`,
+      body: `${user.name ?? "Someone"} added "${parsed.description}" (${centsToDecimal(baseCents)} ${baseCurrency})`,
+      url: "/expenses",
+    });
 
     return jsonNoStore(
       {

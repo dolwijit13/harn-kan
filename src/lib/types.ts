@@ -1,4 +1,9 @@
-import type { SplitType } from "@/db/schema";
+import type {
+  ItemizedBillData,
+  RecurringFrequency,
+  RecurringParticipant,
+  SplitType,
+} from "@/db/schema";
 
 export interface CategoryDTO {
   id: string;
@@ -17,8 +22,17 @@ export interface MemberDTO {
   role: "owner" | "member";
   netBalanceCents: number;
   netBalanceAmount: string;
-  pairwiseBalanceCents: number; // positive = they owe me, negative = I owe them
+  pairwiseBalanceCents: number;
   pairwiseBalanceAmount: string;
+}
+
+export interface SimplifiedDebtDTO {
+  fromUserId: string;
+  fromUserName: string | null;
+  toUserId: string;
+  toUserName: string | null;
+  amountCents: number;
+  amountBase: string;
 }
 
 export interface GroupSummaryDTO {
@@ -44,6 +58,7 @@ export interface GroupDetailDTO {
   myNetBalanceAmount: string;
   members: MemberDTO[];
   categories: CategoryDTO[];
+  simplifiedDebts: SimplifiedDebtDTO[];
 }
 
 export interface ExpenseSplitDTO {
@@ -69,6 +84,8 @@ export interface ExpenseDTO {
   category: CategoryDTO;
   expenseDate: string;
   note: string | null;
+  hasReceipt: boolean;
+  itemizedData: ItemizedBillData | null;
   createdAt: string;
   splits: ExpenseSplitDTO[];
 }
@@ -84,6 +101,45 @@ export interface SettlementDTO {
   currency: string;
   settledAt: string;
   note: string | null;
+}
+
+export interface CommentDTO {
+  id: string;
+  expenseId: string;
+  userId: string;
+  userName: string | null;
+  body: string;
+  createdAt: string;
+}
+
+export interface ActivityLogDTO {
+  id: string;
+  groupId: string;
+  actorId: string;
+  actorName: string | null;
+  action: string;
+  entityType: string;
+  entityId: string;
+  summary: string;
+  createdAt: string;
+}
+
+export interface RecurringExpenseDTO {
+  id: string;
+  groupId: string;
+  description: string;
+  originalAmount: string;
+  originalCurrency: string;
+  paidBy: string;
+  paidByName: string | null;
+  splitType: Exclude<SplitType, "itemized">;
+  participants: RecurringParticipant[];
+  categoryId: string;
+  category: CategoryDTO;
+  frequency: RecurringFrequency;
+  nextRunDate: string;
+  note: string | null;
+  isActive: boolean;
 }
 
 export interface MeDTO {

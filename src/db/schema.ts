@@ -3,6 +3,7 @@ import {
   date,
   index,
   integer,
+  jsonb,
   numeric,
   pgTable,
   primaryKey,
@@ -11,6 +12,25 @@ import {
   uuid,
 } from "drizzle-orm/pg-core";
 import type { AdapterAccountType } from "next-auth/adapters";
+
+export interface ItemizedBillItem {
+  name: string;
+  amount: string;
+  assignedUserIds: string[];
+}
+
+export interface ItemizedBillData {
+  items: ItemizedBillItem[];
+  serviceChargePct: string;
+  vatPct: string;
+}
+
+export interface RecurringParticipant {
+  userId: string;
+  value?: string;
+}
+
+export type RecurringFrequency = "weekly" | "biweekly" | "monthly" | "yearly";
 
 export const users = pgTable("users", {
   id: uuid("id").defaultRandom().primaryKey(),
@@ -102,7 +122,13 @@ export const categories = pgTable("categories", {
   isDefault: boolean("is_default").notNull().default(true),
 });
 
-export type SplitType = "equal" | "exact" | "percentage" | "shares" | "full_owed";
+export type SplitType =
+  | "equal"
+  | "exact"
+  | "percentage"
+  | "shares"
+  | "full_owed"
+  | "itemized";
 
 export const expenses = pgTable(
   "expenses",
@@ -126,6 +152,8 @@ export const expenses = pgTable(
       .references(() => categories.id, { onDelete: "restrict" }),
     expenseDate: date("expense_date", { mode: "string" }).notNull(),
     note: text("note"),
+    itemizedData: jsonb("itemized_data").$type<ItemizedBillData | null>(),
+    hasReceipt: boolean("has_receipt").notNull().default(false),
     createdBy: uuid("created_by")
       .notNull()
       .references(() => users.id, { onDelete: "restrict" }),
@@ -156,6 +184,105 @@ export const expenseSplits = pgTable(
     index("idx_expense_splits_expense_id").on(es.expenseId),
     index("idx_expense_splits_user_id").on(es.userId),
   ]
+);
+
+export const expenseReceipts = pgTable("expense_receipts", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  expenseId: uuid("expense_id")
+    .notNull()
+    .unique()
+    .references(() => expenses.id, { onDelete: "cascade" }),
+  mimeType: text("mime_type").notNull(),
+  fileSize: integer("file_size").notNull(),
+  originalName: text("original_name").notNull(),
+  storageKey: text("storage_key").notNull().unique(),
+  dataBase64: text("data_base64").notNull(),
+  uploadedBy: uuid("uploaded_by")
+    .notNull()
+    .references(() => users.id, { onDelete: "restrict" }),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+});
+
+export const expenseComments = pgTable(
+  "expense_comments",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    expenseId: uuid("expense_id")
+      .notNull()
+      .references(() => expenses.id, { onDelete: "cascade" }),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "restrict" }),
+    body: text("body").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (ec) => [index("idx_expense_comments_expense_created").on(ec.expenseId, ec.createdAt)]
+);
+
+export const activityLogs = pgTable(
+  "activity_logs",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    groupId: uuid("group_id")
+      .notNull()
+      .references(() => groups.id, { onDelete: "cascade" }),
+    actorId: uuid("actor_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "restrict" }),
+    action: text("action").notNull(),
+    entityType: text("entity_type").notNull(),
+    entityId: uuid("entity_id").notNull(),
+    summary: text("summary").notNull(),
+    metadata: jsonb("metadata").$type<Record<string, unknown> | null>(),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (al) => [index("idx_activity_logs_group_created").on(al.groupId, al.createdAt)]
+);
+
+export const recurringExpenses = pgTable(
+  "recurring_expenses",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    groupId: uuid("group_id")
+      .notNull()
+      .references(() => groups.id, { onDelete: "cascade" }),
+    description: text("description").notNull(),
+    originalAmount: numeric("original_amount", { precision: 14, scale: 2 }).notNull(),
+    originalCurrency: text("original_currency").notNull(),
+    paidBy: uuid("paid_by")
+      .notNull()
+      .references(() => users.id, { onDelete: "restrict" }),
+    splitType: text("split_type").$type<Exclude<SplitType, "itemized">>().notNull().default("equal"),
+    participants: jsonb("participants").$type<RecurringParticipant[]>().notNull(),
+    categoryId: uuid("category_id")
+      .notNull()
+      .references(() => categories.id, { onDelete: "restrict" }),
+    frequency: text("frequency").$type<RecurringFrequency>().notNull().default("monthly"),
+    nextRunDate: date("next_run_date", { mode: "string" }).notNull(),
+    note: text("note"),
+    isActive: boolean("is_active").notNull().default(true),
+    createdBy: uuid("created_by")
+      .notNull()
+      .references(() => users.id, { onDelete: "restrict" }),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (re) => [index("idx_recurring_group_active_next").on(re.groupId, re.isActive, re.nextRunDate)]
+);
+
+export const pushSubscriptions = pgTable(
+  "push_subscriptions",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    endpoint: text("endpoint").notNull().unique(),
+    p256dh: text("p256dh").notNull(),
+    auth: text("auth").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (ps) => [index("idx_push_subscriptions_user_id").on(ps.userId)]
 );
 
 export const settlements = pgTable(

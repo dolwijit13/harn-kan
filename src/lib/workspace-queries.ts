@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, gte, inArray, isNull, lte } from "drizzle-orm";
+import { and, asc, desc, eq, gte, ilike, inArray, isNull, lte, or } from "drizzle-orm";
 import { getDb } from "@/db";
 import {
   categories,
@@ -16,9 +16,16 @@ import {
   calculateMemberNetBalances,
   calculatePairwiseBalances,
   centsToDecimal,
+  simplifyDebts,
 } from "./money";
 import { HttpError, requireGroupMember } from "./security";
-import type { CategoryDTO, ExpenseDTO, GroupDetailDTO, GroupSummaryDTO } from "./types";
+import type {
+  CategoryDTO,
+  ExpenseDTO,
+  GroupDetailDTO,
+  GroupSummaryDTO,
+  SimplifiedDebtDTO,
+} from "./types";
 import { shiftMonth } from "./utils";
 
 const CATEGORIES_TTL_MS = 10 * 60_000;
@@ -106,7 +113,6 @@ export async function getUserGroupsSummary(
 
   const groupIds = memberships.map((m) => m.groupId);
 
-  // Run all balance queries in parallel; LEFT JOIN collapses expenses + splits into 1 query.
   const [allMembers, expenseWithSplitsRows, allSettlements] = await Promise.all([
     db
       .select({ groupId: groupMembers.groupId, userId: groupMembers.userId })
@@ -190,7 +196,6 @@ export async function getGroupDetailForUser(
 ): Promise<GroupDetailDTO> {
   const db = getDb();
 
-  // Single query verifies membership and loads group metadata together.
   const [groupRow] = await db
     .select({
       id: groups.id,
@@ -262,6 +267,7 @@ export async function getGroupDetailForUser(
   const memberIds = memberRows.map((m) => m.id);
   const netMap = calculateMemberNetBalances(balanceExpenses, groupSettlements, memberIds);
   const pairwiseMap = calculatePairwiseBalances(balanceExpenses, groupSettlements, userId);
+  const nameMap = new Map(memberRows.map((m) => [m.id, m.name]));
 
   const members = memberRows.map((m) => {
     const netBalanceCents = netMap[m.id] ?? 0;
@@ -276,6 +282,12 @@ export async function getGroupDetailForUser(
     };
   });
 
+  const simplifiedDebts: SimplifiedDebtDTO[] = simplifyDebts(netMap).map((d) => ({
+    ...d,
+    fromUserName: nameMap.get(d.fromUserId) ?? null,
+    toUserName: nameMap.get(d.toUserId) ?? null,
+  }));
+
   const myNetBalanceCents = netMap[userId] ?? 0;
 
   return {
@@ -289,6 +301,7 @@ export async function getGroupDetailForUser(
     myNetBalanceAmount: centsToDecimal(myNetBalanceCents),
     members,
     categories: categoryRows,
+    simplifiedDebts,
   };
 }
 
@@ -297,9 +310,11 @@ export async function getGroupExpensesForUser(params: {
   groupId: string;
   month?: string;
   categoryId?: string;
+  currency?: string;
+  search?: string;
   limit?: number;
 }): Promise<ExpenseDTO[]> {
-  const { userId, groupId, month, categoryId, limit } = params;
+  const { userId, groupId, month, categoryId, currency, search, limit } = params;
   await requireGroupMember(userId, groupId);
 
   const conditions = [eq(expenses.groupId, groupId), isNull(expenses.deletedAt)];
@@ -311,6 +326,15 @@ export async function getGroupExpensesForUser(params: {
   }
   if (categoryId) {
     conditions.push(eq(expenses.categoryId, categoryId));
+  }
+  if (currency) {
+    conditions.push(eq(expenses.originalCurrency, currency.toUpperCase()));
+  }
+  if (search && search.trim().length > 0) {
+    const escaped = search.trim().replace(/[%_\\]/g, "\\$&");
+    const pattern = `%${escaped}%`;
+    const searchCondition = or(ilike(expenses.description, pattern), ilike(expenses.note, pattern));
+    if (searchCondition) conditions.push(searchCondition);
   }
 
   const db = getDb();
@@ -329,6 +353,8 @@ export async function getGroupExpensesForUser(params: {
       categoryId: expenses.categoryId,
       expenseDate: expenses.expenseDate,
       note: expenses.note,
+      hasReceipt: expenses.hasReceipt,
+      itemizedData: expenses.itemizedData,
       createdAt: expenses.createdAt,
       categorySlug: categories.slug,
       categoryName: categories.name,
@@ -391,6 +417,8 @@ export async function getGroupExpensesForUser(params: {
     },
     expenseDate: e.expenseDate,
     note: e.note,
+    hasReceipt: e.hasReceipt,
+    itemizedData: e.itemizedData,
     createdAt: e.createdAt.toISOString(),
     splits: (splitsByExpense.get(e.id) ?? []).map((s) => ({
       userId: s.userId,
@@ -410,7 +438,6 @@ export async function getGroupAnalyticsForUser(params: {
   const { userId, groupId, month, trendMonths } = params;
   const db = getDb();
 
-  // Verify membership and fetch group currency in 1 query.
   const [groupRow] = await db
     .select({ defaultCurrency: groups.defaultCurrency })
     .from(groupMembers)
@@ -422,7 +449,6 @@ export async function getGroupAnalyticsForUser(params: {
     throw new HttpError(403, "You do not have access to this space");
   }
 
-  // Only scan the required trend window (6M or 12M) instead of all historical years.
   const earliestMonth = shiftMonth(month, -(trendMonths - 1));
   const windowStart = `${earliestMonth}-01`;
   const { end: windowEnd } = getMonthDateBounds(month);
