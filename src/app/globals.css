@@ -1,0 +1,53 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --bg-canvas: #faf9f6;
+  --bg-surface: #ffffff;
+  --bg-surface-muted: #f3f1ec;
+  --text-ink: #18181b;
+  --text-muted: #6b6861;
+  --border-line: #e7e5e0;
+  --color-brand: #0f766e;
+  --color-brand-hover: #0d625b;
+  --color-brand-soft: #e6f4f2;
+  --color-owe: #c2410c;
+  --color-owe-soft: #fff1eb;
+}
+
+.dark {
+  --bg-canvas: #121210;
+  --bg-surface: #1c1b18;
+  --bg-surface-muted: #262520;
+  --text-ink: #f4f3ef;
+  --text-muted: #a19e96;
+  --border-line: #2f2d28;
+  --color-brand: #2dd4bf;
+  --color-brand-hover: #14b8a6;
+  --color-brand-soft: #112f2c;
+  --color-owe: #fb923c;
+  --color-owe-soft: #331d13;
+}
+
+@layer base {
+  html,
+  body {
+    background-color: var(--bg-canvas);
+    color: var(--text-ink);
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  .tabular-nums {
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+/* Safe-area support for iOS/Android standalone PWA */
+.pb-safe {
+  padding-bottom: max(0.75rem, env(safe-area-inset-bottom));
+}
+
+.pt-safe {
+  padding-top: max(0.75rem, env(safe-area-inset-top));
+}

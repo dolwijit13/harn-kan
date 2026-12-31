@@ -1,0 +1,52 @@
+import { eq } from "drizzle-orm";
+import { getDb } from "@/db";
+import { groupMembers, groups } from "@/db/schema";
+import { joinGroupSchema } from "@/lib/validators";
+import {
+  enforceRateLimit,
+  handleApiError,
+  HttpError,
+  jsonNoStore,
+  requireUser,
+  verifySameOrigin,
+} from "@/lib/security";
+
+export async function POST(request: Request) {
+  try {
+    verifySameOrigin(request);
+    const user = await requireUser();
+    enforceRateLimit(`groups:join:${user.id}`, 20, 60_000);
+
+    const body = await request.json();
+    const parsed = joinGroupSchema.parse(body);
+
+    const db = getDb();
+    const [group] = await db
+      .select({
+        id: groups.id,
+        name: groups.name,
+        type: groups.type,
+        defaultCurrency: groups.defaultCurrency,
+      })
+      .from(groups)
+      .where(eq(groups.inviteCode, parsed.inviteCode))
+      .limit(1);
+
+    if (!group) {
+      throw new HttpError(404, "Invite link is invalid or expired");
+    }
+
+    await db
+      .insert(groupMembers)
+      .values({
+        groupId: group.id,
+        userId: user.id,
+        role: "member",
+      })
+      .onConflictDoNothing();
+
+    return jsonNoStore({ group });
+  } catch (err) {
+    return handleApiError(err);
+  }
+}
