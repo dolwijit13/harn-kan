@@ -27,10 +27,12 @@ Next.js 15 (App Router) · TypeScript · Tailwind CSS · Neon PostgreSQL · Driz
    - **Required:** `DATABASE_URL`, `AUTH_SECRET`, `AUTH_URL`, `AUTH_GOOGLE_ID`, `AUTH_GOOGLE_SECRET`
    - **Optional:** `CRON_SECRET` (recurring cron job), `NEXT_PUBLIC_VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY` / `VAPID_SUBJECT` (Web Push)
 
-3. Apply database schema, indexes, and default categories:
+3. Create the tables and default categories in a new database:
    ```bash
-   npm run db:migrate
+   npm run db:push
+   npm run db:seed
    ```
+   To update an existing database, run `npm run db:migrate` instead.
 
 4. Start the development server:
    ```bash
@@ -45,5 +47,7 @@ npm run build       # Production build
 npm run test        # Run unit tests (Vitest)
 npm run typecheck   # TypeScript check
 npm run lint        # ESLint check
-npm run db:migrate  # Run idempotent DB migrations & seed categories
+npm run db:push     # Create the tables in a new database
+npm run db:seed     # Add the default categories
+npm run db:migrate  # Update an existing database & seed categories
 ```
