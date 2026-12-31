@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { Download, Search } from "lucide-react";
 import { MonthPicker } from "@/components/month-picker";
@@ -11,6 +11,7 @@ import { RecurringPanel } from "@/components/recurring-panel";
 import { SettlementList } from "@/components/settlement-list";
 import { ActivityFeed } from "@/components/activity-feed";
 import { SUPPORTED_CURRENCIES } from "@/lib/currencies";
+import { filterSettlements } from "@/lib/timeline";
 import { formatMonthLabel, getCurrentMonthString } from "@/lib/utils";
 import type { ExpenseDTO, SettlementDTO } from "@/lib/types";
 
@@ -24,7 +25,7 @@ const TABS = [
 type ExpensesTab = (typeof TABS)[number]["value"];
 
 export default function ExpensesPage() {
-  const { activeGroupId, activeGroup } = useWorkspace();
+  const { me, activeGroupId, activeGroup } = useWorkspace();
   const [tab, setTab] = useState<ExpensesTab>("expenses");
   const [month, setMonth] = useState(getCurrentMonthString());
   const [filterByMonth, setFilterByMonth] = useState(true);
@@ -75,8 +76,20 @@ export default function ExpensesPage() {
       if (!res.ok) throw new Error("โหลดการโอนไม่สำเร็จ");
       return res.json() as Promise<{ settlements: SettlementDTO[] }>;
     },
-    enabled: Boolean(activeGroupId) && tab === "settlements",
+    enabled: Boolean(activeGroupId) && (tab === "expenses" || tab === "settlements"),
   });
+
+  const visibleSettlements = useMemo(
+    () =>
+      filterSettlements(settlementsQuery.data?.settlements ?? [], {
+        month: filterByMonth ? month : undefined,
+        categoryId: categoryId || undefined,
+        currency: currency || undefined,
+        search: search.trim() || undefined,
+        myId: me?.id,
+      }),
+    [settlementsQuery.data?.settlements, filterByMonth, month, categoryId, currency, search, me?.id]
+  );
 
   const exportUrl = activeGroupId
     ? `/api/expenses/export?${buildFilterParams().toString()}`
@@ -169,6 +182,7 @@ export default function ExpensesPage() {
           ) : (
             <ExpenseList
               expenses={expensesQuery.data?.expenses ?? []}
+              settlements={visibleSettlements}
               showMonths={!filterByMonth}
               emptyText={
                 search.trim() || categoryId || currency

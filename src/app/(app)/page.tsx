@@ -8,7 +8,7 @@ import { useWorkspace } from "@/components/workspace-provider";
 import { ExpenseList } from "@/components/expense-list";
 import { formatMoneyFromCents, formatMoneyFromDecimal } from "@/lib/currencies";
 import { transferLabel } from "@/lib/utils";
-import type { ExpenseDTO } from "@/lib/types";
+import type { ExpenseDTO, SettlementDTO } from "@/lib/types";
 
 export default function HomePage() {
   const {
@@ -39,6 +39,16 @@ export default function HomePage() {
       const res = await fetch(`/api/expenses?groupId=${activeGroupId}&limit=6`, { cache: "no-store" });
       if (!res.ok) throw new Error("โหลดรายการไม่สำเร็จ");
       return res.json() as Promise<{ expenses: ExpenseDTO[] }>;
+    },
+    enabled: Boolean(activeGroupId),
+  });
+
+  const settlementsQuery = useQuery({
+    queryKey: ["settlements", activeGroupId],
+    queryFn: async () => {
+      const res = await fetch(`/api/settlements?groupId=${activeGroupId}`, { cache: "no-store" });
+      if (!res.ok) throw new Error("โหลดการโอนไม่สำเร็จ");
+      return res.json() as Promise<{ settlements: SettlementDTO[] }>;
     },
     enabled: Boolean(activeGroupId),
   });
@@ -148,6 +158,8 @@ export default function HomePage() {
       ) : (
         <ExpenseList
           expenses={expensesQuery.data?.expenses ?? []}
+          settlements={settlementsQuery.data?.settlements ?? []}
+          limit={6}
           showMonths
           action={
             <Link
