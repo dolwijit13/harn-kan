@@ -6,6 +6,7 @@ export type ActivityAction =
   | "expense_updated"
   | "expense_deleted"
   | "settlement_created"
+  | "settlement_deleted"
   | "comment_added"
   | "receipt_uploaded"
   | "recurring_created"

@@ -307,6 +307,7 @@ export const settlements = pgTable(
     createdBy: uuid("created_by")
       .notNull()
       .references(() => users.id, { onDelete: "restrict" }),
+    deletedAt: timestamp("deleted_at", { withTimezone: true }),
   },
   (s) => [index("idx_settlements_group_settled").on(s.groupId, s.settledAt)]
 );

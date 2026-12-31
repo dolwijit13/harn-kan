@@ -1,19 +1,19 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import {
   ChevronLeft,
   ChevronRight,
   Download,
-  HandCoins,
   Search,
 } from "lucide-react";
 import { useWorkspace } from "@/components/workspace-provider";
 import { ExpenseList } from "@/components/expense-list";
 import { RecurringPanel } from "@/components/recurring-panel";
+import { SettlementList } from "@/components/settlement-list";
 import { ActivityFeed } from "@/components/activity-feed";
-import { SUPPORTED_CURRENCIES, formatMoneyFromDecimal } from "@/lib/currencies";
+import { SUPPORTED_CURRENCIES } from "@/lib/currencies";
 import {
   formatMonthLabel,
   getCurrentMonthString,
@@ -31,6 +31,11 @@ export default function ExpensesPage() {
   const [categoryId, setCategoryId] = useState("");
   const [currency, setCurrency] = useState("");
   const [search, setSearch] = useState("");
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("tab") === "settlements") setTab("settlements");
+  }, []);
 
   const buildFilterParams = () => {
     const params = new URLSearchParams({ groupId: activeGroupId! });
@@ -207,41 +212,8 @@ export default function ExpensesPage() {
       {tab === "settlements" &&
         (settlementsQuery.isLoading ? (
           <div className="h-48 animate-pulse rounded-2xl bg-surface-muted" />
-        ) : (settlementsQuery.data?.settlements ?? []).length === 0 ? (
-          <div className="rounded-2xl border border-line bg-surface p-8 text-center">
-            <p className="text-sm font-medium text-ink">No settlements recorded yet</p>
-            <p className="mt-1 text-xs text-ink-muted">
-              Use &ldquo;Settle Up&rdquo; on the Home screen when transferring money back.
-            </p>
-          </div>
         ) : (
-          <ul className="divide-y divide-line overflow-hidden rounded-2xl border border-line bg-surface">
-            {(settlementsQuery.data?.settlements ?? []).map((s) => (
-              <li key={s.id} className="flex items-center justify-between gap-3 px-4 py-3.5">
-                <div className="flex items-center gap-3 min-w-0">
-                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-brand-soft text-brand">
-                    <HandCoins className="h-5 w-5" />
-                  </div>
-                  <div className="min-w-0">
-                    <p className="truncate text-sm font-semibold text-ink">
-                      {s.fromUserName ?? "Member"} paid {s.toUserName ?? "Member"}
-                    </p>
-                    <p className="text-xs text-ink-muted truncate">
-                      {new Date(s.settledAt).toLocaleDateString("en-GB", {
-                        day: "numeric",
-                        month: "short",
-                        year: "numeric",
-                      })}
-                      {s.note ? ` · ${s.note}` : ""}
-                    </p>
-                  </div>
-                </div>
-                <span className="shrink-0 text-sm font-semibold tabular-nums text-brand">
-                  {formatMoneyFromDecimal(s.amountBase, s.currency)}
-                </span>
-              </li>
-            ))}
-          </ul>
+          <SettlementList settlements={settlementsQuery.data?.settlements ?? []} />
         ))}
 
       {tab === "activity" && <ActivityFeed />}
