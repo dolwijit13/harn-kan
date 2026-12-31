@@ -1,9 +1,10 @@
 import { and, eq, isNull } from "drizzle-orm";
 import { z } from "zod";
 import { getDb } from "@/db";
-import { expenses, expenseSplits } from "@/db/schema";
+import { expenses, expenseSplits, groups } from "@/db/schema";
 import { logActivity } from "@/lib/activity";
 import { insertSplits, prepareExpense } from "@/lib/expense-write";
+import { notifyGroupMembers } from "@/lib/push";
 import { updateExpenseSchema } from "@/lib/validators";
 import {
   enforceRateLimit,
@@ -45,7 +46,7 @@ export async function PATCH(
     const body = await request.json();
     const parsed = updateExpenseSchema.parse(body);
 
-    const { values, splits } = await prepareExpense(existing.groupId, parsed);
+    const { groupName, values, splits } = await prepareExpense(existing.groupId, parsed);
 
     // The update comes first: its row lock makes a concurrent edit wait before it deletes splits.
     await db.batch([
@@ -64,6 +65,14 @@ export async function PATCH(
       entityType: "expense",
       entityId: expenseId,
       summary: `Updated "${parsed.description}" (${values.baseAmount} ${values.baseCurrency})`,
+    });
+
+    void notifyGroupMembers({
+      groupId: existing.groupId,
+      actorId: user.id,
+      title: `${groupName} · Expense Updated`,
+      action: `updated "${parsed.description}" (${values.baseAmount} ${values.baseCurrency})`,
+      url: "/expenses",
     });
 
     return jsonNoStore({
@@ -95,8 +104,12 @@ export async function DELETE(
         id: expenses.id,
         groupId: expenses.groupId,
         description: expenses.description,
+        baseAmount: expenses.baseAmount,
+        baseCurrency: expenses.baseCurrency,
+        groupName: groups.name,
       })
       .from(expenses)
+      .innerJoin(groups, eq(groups.id, expenses.groupId))
       .where(and(eq(expenses.id, expenseId), isNull(expenses.deletedAt)))
       .limit(1);
 
@@ -115,6 +128,14 @@ export async function DELETE(
       entityType: "expense",
       entityId: expenseId,
       summary: `Deleted "${existing.description}"`,
+    });
+
+    void notifyGroupMembers({
+      groupId: existing.groupId,
+      actorId: user.id,
+      title: `${existing.groupName} · Expense Deleted`,
+      action: `deleted "${existing.description}" (${existing.baseAmount} ${existing.baseCurrency})`,
+      url: "/expenses",
     });
 
     return jsonNoStore({ id: expenseId, deleted: true });
