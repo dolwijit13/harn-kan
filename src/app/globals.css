@@ -132,3 +132,17 @@
     animation: hk-dialog-out 140ms ease-in forwards;
   }
 }
+
+/* Indeterminate top progress bar during route transitions */
+@keyframes hk-nav-progress {
+  0% {
+    transform: translate3d(-100%, 0, 0);
+  }
+  100% {
+    transform: translate3d(350%, 0, 0);
+  }
+}
+
+.hk-nav-progress {
+  animation: hk-nav-progress 1s ease-in-out infinite;
+}

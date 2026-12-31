@@ -1,13 +1,10 @@
 "use client";
 
 import { useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import dynamic from "next/dynamic";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { ChevronLeft, ChevronRight, TrendingDown, TrendingUp } from "lucide-react";
 import { useWorkspace } from "@/components/workspace-provider";
-import {
-  CategoryDonutChart,
-  MonthlyTrendBarChart,
-} from "@/components/analytics-charts";
 import { formatMoneyFromDecimal } from "@/lib/currencies";
 import {
   formatMonthLabel,
@@ -15,6 +12,22 @@ import {
   shiftMonth,
 } from "@/lib/utils";
 import type { MonthlyAnalyticsResult } from "@/lib/analytics";
+
+const CategoryDonutChart = dynamic(
+  () => import("@/components/analytics-charts").then((m) => m.CategoryDonutChart),
+  {
+    ssr: false,
+    loading: () => <div className="h-52 w-full animate-pulse rounded-xl bg-surface-muted" />,
+  }
+);
+
+const MonthlyTrendBarChart = dynamic(
+  () => import("@/components/analytics-charts").then((m) => m.MonthlyTrendBarChart),
+  {
+    ssr: false,
+    loading: () => <div className="h-64 w-full animate-pulse rounded-xl bg-surface-muted" />,
+  }
+);
 
 export default function AnalyticsPage() {
   const { activeGroupId, activeGroup } = useWorkspace();
@@ -33,6 +46,7 @@ export default function AnalyticsPage() {
       return res.json() as Promise<MonthlyAnalyticsResult & { currency: string }>;
     },
     enabled: Boolean(activeGroupId),
+    placeholderData: keepPreviousData,
   });
 
   const data = analyticsQuery.data;

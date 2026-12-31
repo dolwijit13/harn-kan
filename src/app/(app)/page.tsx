@@ -276,6 +276,7 @@ export default function HomePage() {
           <h2 className="text-sm font-semibold text-ink">Recent Expenses</h2>
           <Link
             href="/expenses"
+            prefetch={true}
             className="text-xs font-medium text-brand hover:underline"
           >
             See all

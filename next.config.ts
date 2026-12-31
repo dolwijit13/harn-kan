@@ -49,6 +49,14 @@ const securityHeaders = [
 // via Next.js middleware once static/PWA caching strategy is finalized.
 
 const nextConfig: NextConfig = {
+  experimental: {
+    // Keep visited/prefetched dynamic (app) shells warm in the client Router Cache.
+    // All real data continues to revalidate via TanStack Query SWR against authenticated APIs.
+    staleTimes: {
+      dynamic: 300,
+      static: 300,
+    },
+  },
   images: {
     remotePatterns: [
       {

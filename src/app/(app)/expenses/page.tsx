@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import {
   ChevronLeft,
   ChevronRight,
@@ -58,6 +58,7 @@ export default function ExpensesPage() {
       return res.json() as Promise<{ expenses: ExpenseDTO[] }>;
     },
     enabled: Boolean(activeGroupId) && tab === "expenses",
+    placeholderData: keepPreviousData,
   });
 
   const settlementsQuery = useQuery({

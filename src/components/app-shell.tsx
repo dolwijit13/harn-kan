@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
@@ -25,14 +26,35 @@ const NAV_ITEMS = [
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const { groups, activeGroupId, activeGroup, setActiveGroupId, openAddExpense } = useWorkspace();
+  const [pendingHref, setPendingHref] = useState<string | null>(null);
+
+  useEffect(() => {
+    setPendingHref(null);
+  }, [pathname]);
+
+  const activePath = pendingHref ?? pathname;
+  const isNavigating = Boolean(pendingHref && pendingHref !== pathname);
+  const handleNavClick = (href: string) => {
+    setPendingHref(href === pathname ? null : href);
+  };
 
   return (
     <div className="min-h-screen bg-canvas text-ink">
       {/* Top Bar */}
       <header className="sticky top-0 z-30 border-b border-line bg-surface/95 backdrop-blur-sm pt-safe">
+        {isNavigating && (
+          <div className="pointer-events-none absolute top-0 left-0 right-0 h-0.5 overflow-hidden">
+            <div className="hk-nav-progress h-full w-1/3 bg-brand" />
+          </div>
+        )}
         <div className="mx-auto flex h-14 max-w-4xl items-center justify-between gap-3 px-4">
           <div className="flex items-center gap-3 min-w-0">
-            <Link href="/" className="flex items-center gap-2 shrink-0">
+            <Link
+              href="/"
+              prefetch={true}
+              onClick={() => handleNavClick("/")}
+              className="flex items-center gap-2 shrink-0"
+            >
               <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-brand text-sm font-bold text-white">
                 ห
               </span>
@@ -63,11 +85,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           {/* Desktop Navigation */}
           <nav className="hidden items-center gap-1 md:flex" aria-label="Main navigation">
             {NAV_ITEMS.map((item) => {
-              const active = pathname === item.href;
+              const active = activePath === item.href;
               return (
                 <Link
                   key={item.href}
                   href={item.href}
+                  prefetch={true}
+                  onClick={() => handleNavClick(item.href)}
                   className={`rounded-lg px-3 py-1.5 text-sm font-medium transition-colors ${
                     active
                       ? "bg-brand-soft text-brand"
@@ -80,8 +104,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             })}
             <Link
               href="/groups"
+              prefetch={true}
+              onClick={() => handleNavClick("/groups")}
               className={`rounded-lg px-3 py-1.5 text-sm font-medium transition-colors ${
-                pathname === "/groups"
+                activePath === "/groups"
                   ? "bg-brand-soft text-brand"
                   : "text-ink-muted hover:bg-surface-muted hover:text-ink"
               }`}
@@ -102,7 +128,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           {/* Mobile Groups Shortcut */}
           <Link
             href="/groups"
-            className="flex items-center gap-1 rounded-xl border border-line px-2.5 py-1.5 text-xs font-medium text-ink-muted hover:text-ink md:hidden"
+            prefetch={true}
+            onClick={() => handleNavClick("/groups")}
+            className={`flex items-center gap-1 rounded-xl border px-2.5 py-1.5 text-xs font-medium transition-colors md:hidden ${
+              activePath === "/groups"
+                ? "border-brand bg-brand-soft text-brand"
+                : "border-line text-ink-muted hover:text-ink"
+            }`}
             aria-label="Manage spaces"
           >
             <Users className="h-3.5 w-3.5" />
@@ -122,12 +154,14 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         <div className="mx-auto grid max-w-md grid-cols-5 items-center px-2 pt-2">
           {NAV_ITEMS.slice(0, 2).map((item) => {
             const Icon = item.icon;
-            const active = pathname === item.href;
+            const active = activePath === item.href;
             return (
               <Link
                 key={item.href}
                 href={item.href}
-                className={`flex flex-col items-center gap-0.5 py-1 text-[11px] font-medium ${
+                prefetch={true}
+                onClick={() => handleNavClick(item.href)}
+                className={`flex flex-col items-center gap-0.5 py-1 text-[11px] font-medium active:scale-95 transition-transform ${
                   active ? "text-brand" : "text-ink-muted"
                 }`}
               >
@@ -151,12 +185,14 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
           {NAV_ITEMS.slice(2).map((item) => {
             const Icon = item.icon;
-            const active = pathname === item.href;
+            const active = activePath === item.href;
             return (
               <Link
                 key={item.href}
                 href={item.href}
-                className={`flex flex-col items-center gap-0.5 py-1 text-[11px] font-medium ${
+                prefetch={true}
+                onClick={() => handleNavClick(item.href)}
+                className={`flex flex-col items-center gap-0.5 py-1 text-[11px] font-medium active:scale-95 transition-transform ${
                   active ? "text-brand" : "text-ink-muted"
                 }`}
               >
