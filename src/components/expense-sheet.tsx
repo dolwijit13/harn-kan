@@ -1,9 +1,10 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { ChevronDown, FileText, ImagePlus, RefreshCw } from "lucide-react";
 import { ModalShell } from "./modal-shell";
 import { CategoryIcon } from "./category-icon";
+import { CategoryView } from "./category-view";
 import {
   getPairLabel,
   getPairOptions,
@@ -14,19 +15,15 @@ import {
   type DraftItemRow,
   type PairOption,
 } from "./expense-split-views";
+import { useExchangeRate } from "./use-exchange-rate";
 import { useWorkspace } from "./workspace-provider";
 import { useLanguage } from "./language-provider";
 import { SUPPORTED_CURRENCIES, formatMoneyFromCents, getCurrencyInfo } from "@/lib/currencies";
 import { guessCategory } from "@/lib/category-guess";
 import { errorText, type LocalizedText } from "@/lib/i18n";
-import {
-  calculateItemizedSplits,
-  calculateSplits,
-  centsToDecimal,
-  convertToBaseCents,
-  decimalToCents,
-} from "@/lib/money";
+import { centsToDecimal, decimalToCents } from "@/lib/money";
 import { sendRequest, uploadReceipt } from "@/lib/request";
+import { previewSplit } from "@/lib/split-preview";
 import { getTodayDateString, spaceLatin } from "@/lib/utils";
 import type { SplitType } from "@/db/schema";
 import type { ExpenseDTO, GroupDetailDTO, MeDTO } from "@/lib/types";
@@ -117,12 +114,6 @@ function ExpenseForm({
   const [originalCurrency, setOriginalCurrency] = useState(
     editingExpense?.originalCurrency ?? (me.defaultCurrency || baseCurrency)
   );
-  const [exchangeRate, setExchangeRate] = useState("");
-  const [fxSource, setFxSource] = useState<"identity" | "cache" | "frankfurter" | "manual">(
-    "identity"
-  );
-  const [fxLoading, setFxLoading] = useState(false);
-  const fxLookup = useRef(0);
   const [paidBy, setPaidBy] = useState(editingExpense?.paidBy ?? me.id);
   const pairOptions = useMemo(() => getPairOptions(members, me.id), [members, me.id]);
   // In a larger space, an equal split without the payer gives the same amounts as full_owed.
@@ -162,46 +153,13 @@ function ExpenseForm({
 
   useEffect(() => onViewChange("main"), [onViewChange]);
 
-  /** Sets the rate and drops the result of any lookup still running. */
-  const applyRate = (rate: string, source: typeof fxSource) => {
-    fxLookup.current += 1;
-    setFxLoading(false);
-    setExchangeRate(rate);
-    setFxSource(source);
-  };
-
-  const fetchFxRate = async (from: string, to: string, date: string) => {
-    applyRate("", "manual");
-    const lookup = fxLookup.current;
-    setFxLoading(true);
-    try {
-      const params = new URLSearchParams({ from, to, date });
-      const res = await fetch(`/api/fx?${params.toString()}`, { cache: "no-store" });
-      if (!res.ok) throw new Error(`Rate request failed (${res.status})`);
-      const data = (await res.json()) as { rate: string; source: "cache" | "frankfurter" };
-      if (lookup === fxLookup.current) applyRate(data.rate, data.source);
-    } catch {
-      if (lookup !== fxLookup.current) return;
-      applyRate("", "manual");
-    }
-  };
-
-  useEffect(() => {
-    if (originalCurrency === baseCurrency) {
-      applyRate("1.000000", "identity");
-    } else if (
-      editingExpense &&
-      editingExpense.originalCurrency === originalCurrency &&
-      editingExpense.expenseDate === expenseDate
-    ) {
-      applyRate(Number(editingExpense.exchangeRate).toFixed(6), "manual");
-    } else {
-      void fetchFxRate(originalCurrency, baseCurrency, expenseDate);
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [originalCurrency, baseCurrency, expenseDate]);
-
-  const hasRate = Number(exchangeRate) > 0;
+  const exchange = useExchangeRate({
+    currency: originalCurrency,
+    baseCurrency,
+    date: expenseDate,
+    editingExpense,
+  });
+  const hasRate = Number(exchange.rate) > 0;
 
   const nameOf = (userId: string) => {
     if (userId === me.id) return t("คุณ", "You");
@@ -226,81 +184,32 @@ function ExpenseForm({
     [members, selectedIds, splitType, paidBy, customValues]
   );
 
-  const preview = useMemo(() => {
-    const empty = { baseCents: 0, origTotalCents: 0, splits: null, error: null };
-    try {
-      if (splitType === "itemized") {
-        const validItems = itemRows.filter((it) => Number(it.amount) > 0);
-        if (validItems.length === 0)
-          return {
-            ...empty,
-            error: t("ใส่ราคารายการเพื่อดูยอดหาร", "Enter item prices to see the split"),
-          };
-        const res = calculateItemizedSplits({
-          items: validItems.map((it) => ({ ...it, name: it.name.trim() || t("รายการ", "Item") })),
-          serviceChargePct: serviceChargePct || "0",
-          vatPct: vatPct || "0",
-          exchangeRate: hasRate ? exchangeRate : "1",
-          paidByUserId: paidBy,
-        });
-        return {
-          baseCents: hasRate ? res.baseAmountCents : 0,
-          origTotalCents: res.totalOriginalCents,
-          splits: hasRate ? res.splits : null,
-          error: null,
-        };
-      }
-
-      if (!(Number(originalAmount) > 0)) return empty;
-      const origTotalCents = decimalToCents(originalAmount);
-      if (!hasRate) return { ...empty, origTotalCents };
-      const baseCents = convertToBaseCents(origTotalCents, exchangeRate);
-
-      let splitError: string | null = null;
-      if (splitType === "exact") {
-        const leftCents =
-          baseCents - participants.reduce((sum, p) => sum + decimalToCents(p.value ?? "0"), 0);
-        const left = formatMoneyFromCents(Math.abs(leftCents), baseCurrency);
-        if (leftCents !== 0)
-          splitError =
-            leftCents > 0
-              ? t(`เหลืออีก ${left}`, `${left} left`)
-              : t(`เกินมา ${left}`, `${left} too much`);
-      } else if (splitType === "percentage") {
-        const total = Number(participants.reduce((sum, p) => sum + Number(p.value), 0).toFixed(4));
-        if (total !== 100)
-          splitError = t(`รวม ${total}% ต้องครบ 100%`, `The total is ${total}%. It must be 100%`);
-      }
-      if (splitError) return { baseCents, origTotalCents, splits: null, error: splitError };
-
-      return {
-        baseCents,
-        origTotalCents,
-        splits: calculateSplits({
-          baseAmountCents: baseCents,
-          splitType,
-          participants,
-          paidByUserId: paidBy,
-        }),
-        error: null,
-      };
-    } catch (e) {
-      return { ...empty, error: errorText(e, language) };
-    }
-  }, [
-    splitType,
-    itemRows,
-    serviceChargePct,
-    vatPct,
-    originalAmount,
-    hasRate,
-    exchangeRate,
-    baseCurrency,
-    participants,
-    paidBy,
-    language,
-    t,
-  ]);
+  const preview = useMemo(
+    () =>
+      previewSplit({
+        splitType,
+        amount: originalAmount,
+        exchangeRate: exchange.rate,
+        baseCurrency,
+        paidBy,
+        participants,
+        items: itemRows,
+        serviceChargePct,
+        vatPct,
+      }),
+    [
+      splitType,
+      originalAmount,
+      exchange.rate,
+      baseCurrency,
+      paidBy,
+      participants,
+      itemRows,
+      serviceChargePct,
+      vatPct,
+    ]
+  );
+  const previewError = preview.error?.[language] ?? null;
 
   const splitsEqually = splitType === "equal" || splitType === "full_owed";
   const selectedPair = pairOptions.find(
@@ -353,8 +262,8 @@ function ExpenseForm({
 
   const changeSplitType = (next: SplitType) => {
     // The itemized total becomes the amount, so leaving the itemized tab doesn't lose it.
-    if (splitType === "itemized" && next !== "itemized" && preview.origTotalCents > 0) {
-      setOriginalAmount(centsToDecimal(preview.origTotalCents));
+    if (splitType === "itemized" && next !== "itemized" && preview.originalCents > 0) {
+      setOriginalAmount(centsToDecimal(preview.originalCents));
     }
     setSplitType(next);
   };
@@ -398,7 +307,7 @@ function ExpenseForm({
     }
     if (!hasRate) {
       setError(
-        fxLoading
+        exchange.loading
           ? t("กำลังดึงเรต รอสักครู่", "Getting the rate. One moment")
           : t("กรุณาใส่เรต", "Enter a rate")
       );
@@ -429,9 +338,9 @@ function ExpenseForm({
       const payload = {
         ...(editingExpense ? {} : { groupId: activeGroup.id }),
         description: description.trim(),
-        originalAmount: centsToDecimal(preview.origTotalCents),
+        originalAmount: centsToDecimal(preview.originalCents),
         originalCurrency,
-        exchangeRate,
+        exchangeRate: exchange.rate,
         paidBy,
         splitType,
         categoryId: selectedCategory.id,
@@ -475,32 +384,14 @@ function ExpenseForm({
 
   if (view === "category") {
     return (
-      <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">
-        {categories.map((cat) => (
-          <button
-            key={cat.id}
-            type="button"
-            onClick={() => {
-              setPickedCategoryId(cat.id);
-              onViewChange("main");
-            }}
-            aria-pressed={cat.id === selectedCategory?.id}
-            className={`flex flex-col items-center gap-2 rounded-xl px-1.5 py-3 text-xs font-medium ${
-              cat.id === selectedCategory?.id
-                ? "bg-brand-soft text-brand"
-                : "text-ink-muted hover:bg-surface-muted hover:text-ink"
-            }`}
-          >
-            <span
-              className="flex h-11 w-11 items-center justify-center rounded-xl text-white"
-              style={{ backgroundColor: cat.color }}
-            >
-              <CategoryIcon name={cat.icon} className="h-5 w-5" />
-            </span>
-            {t(cat.nameTh, cat.name)}
-          </button>
-        ))}
-      </div>
+      <CategoryView
+        categories={categories}
+        selectedId={selectedCategory?.id}
+        onSelect={(id) => {
+          setPickedCategoryId(id);
+          onViewChange("main");
+        }}
+      />
     );
   }
 
@@ -550,15 +441,15 @@ function ExpenseForm({
         splits={preview.splits}
         baseCurrency={baseCurrency}
         status={
-          preview.error ??
+          previewError ??
           (splitType === "itemized"
             ? t(
-                `รวม ${formatMoneyFromCents(preview.origTotalCents, originalCurrency)}`,
-                `Total ${formatMoneyFromCents(preview.origTotalCents, originalCurrency)}`
+                `รวม ${formatMoneyFromCents(preview.originalCents, originalCurrency)}`,
+                `Total ${formatMoneyFromCents(preview.originalCents, originalCurrency)}`
               )
             : summary)
         }
-        statusIsError={preview.error !== null}
+        statusIsError={previewError !== null}
         onDone={() => onViewChange("main")}
       >
         <ItemizedEditor
@@ -625,7 +516,7 @@ function ExpenseForm({
           </div>
           {splitType === "itemized" ? (
             <span className="flex h-12 flex-1 items-center border-b-2 border-line text-3xl font-bold tabular-nums text-ink">
-              {centsToDecimal(preview.origTotalCents)}
+              {centsToDecimal(preview.originalCents)}
             </span>
           ) : (
             <input
@@ -651,32 +542,32 @@ function ExpenseForm({
                 inputMode="decimal"
                 step="0.000001"
                 min="0.000001"
-                value={exchangeRate}
-                onChange={(e) => applyRate(e.target.value, "manual")}
+                value={exchange.rate}
+                onChange={(e) => exchange.typeRate(e.target.value)}
                 className="h-9 w-24 rounded-lg border border-line bg-surface px-2 tabular-nums text-ink focus:border-brand focus:outline-none"
                 aria-label={t("เรต", "Rate")}
               />
               {baseCurrency}
               <button
                 type="button"
-                onClick={() => void fetchFxRate(originalCurrency, baseCurrency, expenseDate)}
-                disabled={fxLoading}
+                onClick={() => void exchange.lookUp()}
+                disabled={exchange.loading}
                 className="p-1.5 text-brand"
                 aria-label={t("ดึงเรตใหม่", "Get the rate again")}
               >
-                <RefreshCw className={`h-4 w-4 ${fxLoading ? "animate-spin" : ""}`} />
+                <RefreshCw className={`h-4 w-4 ${exchange.loading ? "animate-spin" : ""}`} />
               </button>
             </div>
             <p
-              className={`mt-1 min-h-5 font-semibold tabular-nums ${hasRate || fxLoading ? "text-ink" : "text-owe"}`}
+              className={`mt-1 min-h-5 font-semibold tabular-nums ${hasRate || exchange.loading ? "text-ink" : "text-owe"}`}
             >
               {!hasRate &&
-                (fxLoading
+                (exchange.loading
                   ? t("กำลังดึงเรต...", "Getting the rate...")
                   : t("ไม่มีเรต ใส่เองได้เลย", "No rate found. Type it in"))}
               {preview.baseCents > 0 &&
                 `≈ ${formatMoneyFromCents(preview.baseCents, baseCurrency)}`}
-              {hasRate && fxSource === "manual" && t(" (แก้เอง)", " (edited)")}
+              {hasRate && exchange.isManual && t(" (แก้เอง)", " (edited)")}
             </p>
           </div>
         )}
@@ -704,9 +595,9 @@ function ExpenseForm({
           )}
         </div>
         <p
-          className={`mt-2.5 min-h-5 text-sm tabular-nums ${preview.error ? "text-owe" : "text-ink-muted"}`}
+          className={`mt-2.5 min-h-5 text-sm tabular-nums ${previewError ? "text-owe" : "text-ink-muted"}`}
         >
-          {preview.error ?? summary}
+          {previewError ?? summary}
         </p>
       </div>
 
