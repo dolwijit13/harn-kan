@@ -17,6 +17,7 @@ async function run() {
   // Additive columns on existing expenses table
   await sql`ALTER TABLE "expenses" ADD COLUMN IF NOT EXISTS "itemized_data" jsonb`;
   await sql`ALTER TABLE "expenses" ADD COLUMN IF NOT EXISTS "has_receipt" boolean NOT NULL DEFAULT false`;
+  await sql`ALTER TABLE "settlements" ADD COLUMN IF NOT EXISTS "deleted_at" timestamp with time zone`;
 
   // Phase 2 & 3 tables (matching src/db/schema.ts)
   await sql`

@@ -138,7 +138,7 @@ export async function getUserGroupsSummary(
         amountBase: settlements.amountBase,
       })
       .from(settlements)
-      .where(inArray(settlements.groupId, groupIds)),
+      .where(and(inArray(settlements.groupId, groupIds), isNull(settlements.deletedAt))),
   ]);
 
   const expensesByGroup = new Map<
@@ -244,7 +244,7 @@ export async function getGroupDetailForUser(
         amountBase: settlements.amountBase,
       })
       .from(settlements)
-      .where(eq(settlements.groupId, groupId)),
+      .where(and(eq(settlements.groupId, groupId), isNull(settlements.deletedAt))),
     getCachedCategories(),
   ]);
 

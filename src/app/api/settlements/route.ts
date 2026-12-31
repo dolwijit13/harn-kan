@@ -1,4 +1,4 @@
-import { desc, eq, inArray } from "drizzle-orm";
+import { and, desc, eq, inArray, isNull } from "drizzle-orm";
 import { z } from "zod";
 import { getDb } from "@/db";
 import { groupMembers, groups, settlements, users } from "@/db/schema";
@@ -38,9 +38,10 @@ export async function GET(request: Request) {
         currency: settlements.currency,
         settledAt: settlements.settledAt,
         note: settlements.note,
+        createdBy: settlements.createdBy,
       })
       .from(settlements)
-      .where(eq(settlements.groupId, groupId))
+      .where(and(eq(settlements.groupId, groupId), isNull(settlements.deletedAt)))
       .orderBy(desc(settlements.settledAt));
 
     const userIds = Array.from(
@@ -86,16 +87,18 @@ export async function POST(request: Request) {
         .where(eq(groups.id, parsed.groupId))
         .limit(1),
       db
-        .select({ userId: groupMembers.userId })
+        .select({ userId: groupMembers.userId, name: users.name })
         .from(groupMembers)
+        .innerJoin(users, eq(users.id, groupMembers.userId))
         .where(eq(groupMembers.groupId, parsed.groupId)),
     ]);
 
     const groupRow = groupRows[0];
     if (!groupRow) throw new HttpError(404, "Group not found");
-    const memberSet = new Set(members.map((m) => m.userId));
+    const payer = members.find((m) => m.userId === parsed.fromUserId);
+    const receiver = members.find((m) => m.userId === parsed.toUserId);
 
-    if (!memberSet.has(parsed.fromUserId) || !memberSet.has(parsed.toUserId)) {
+    if (!payer || !receiver) {
       throw new HttpError(400, "Both users must be members of this group");
     }
 
@@ -114,21 +117,26 @@ export async function POST(request: Request) {
       })
       .returning();
 
+    const amount = `${created.amountBase} ${created.currency}`;
+
     void logActivity({
       groupId: parsed.groupId,
       actorId: user.id,
       action: "settlement_created",
       entityType: "settlement",
       entityId: created.id,
-      summary: `Recorded settlement of ${created.amountBase} ${created.currency}`,
+      summary: `Recorded settlement of ${amount}`,
     });
 
     void notifyGroupMembers({
       groupId: parsed.groupId,
       actorId: user.id,
       title: "Settlement Recorded",
-      action: `recorded a settlement of ${created.amountBase} ${created.currency}`,
-      url: "/expenses",
+      action:
+        user.id === payer.userId
+          ? `paid ${receiver.name ?? "Member"} ${amount}`
+          : `recorded that ${payer.name ?? "Member"} paid ${receiver.name ?? "Member"} ${amount}`,
+      url: "/expenses?tab=settlements",
     });
 
     return jsonNoStore(

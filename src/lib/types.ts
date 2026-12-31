@@ -101,6 +101,7 @@ export interface SettlementDTO {
   currency: string;
   settledAt: string;
   note: string | null;
+  createdBy: string;
 }
 
 export interface CommentDTO {
