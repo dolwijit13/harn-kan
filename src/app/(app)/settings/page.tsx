@@ -251,10 +251,7 @@ export default function SettingsPage() {
                       )
                     : !PUSH_PUBLIC_KEY
                       ? t("เซิร์ฟเวอร์ยังไม่ได้ตั้งค่าแจ้งเตือน", "The server has no notifications set up")
-                      : t(
-                          "แจ้งเมื่อมีคนเพิ่ม แก้ ลบรายการ หรือโอนเงิน",
-                          "Get a message when someone adds, edits or deletes an expense, or records a transfer"
-                        ))}
+                      : t("รายการและการโอนในกลุ่ม", "Expenses and transfers"))}
               </p>
             </div>
             {pushStatus !== "unsupported" && PUSH_PUBLIC_KEY && (
