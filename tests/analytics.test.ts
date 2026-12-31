@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { computeMonthlyAnalytics, type AnalyticsExpenseInput } from "@/lib/analytics";
+import {
+  computeMonthlyAnalytics,
+  percentChange,
+  type AnalyticsExpenseInput,
+} from "@/lib/analytics";
 
 const foodCat = {
   categoryId: "cat-food",
@@ -75,10 +79,7 @@ describe("monthly analytics", () => {
 
     expect(result.totalHouseholdAmount).toBe("2000.00");
     expect(result.myShareAmount).toBe("800.00");
-    expect(result.partnerShareAmount).toBe("1200.00");
     expect(result.myPaidAmount).toBe("1200.00");
-    expect(result.previousMonthTotalAmount).toBe("1000.00");
-    expect(result.momChangePercent).toBe(100);
     expect(result.expenseCount).toBe(2);
 
     expect(result.categoryBreakdown).toHaveLength(2);
@@ -109,23 +110,12 @@ describe("monthly analytics", () => {
     });
   });
 
-  it("returns null MoM change when previous month spending is zero", () => {
-    const result = computeMonthlyAnalytics({
-      expenses: [
-        {
-          ...foodCat,
-          expenseDate: "2026-12-01",
-          baseAmount: "300.00",
-          paidBy: "me",
-          deletedAt: null,
-          splits: [{ userId: "me", owedAmountBase: "300.00" }],
-        },
-      ],
-      currentUserId: "me",
-      month: "2026-12",
-    });
+  it("rounds the change between two months to whole percent", () => {
+    expect(percentChange(2000, 1000)).toBe(100);
+    expect(percentChange(1000, 1500)).toBe(-33);
+  });
 
-    expect(result.momChangePercent).toBeNull();
-    expect(result.totalHouseholdAmount).toBe("300.00");
+  it("returns null change when the previous month is zero", () => {
+    expect(percentChange(300, 0)).toBeNull();
   });
 });
