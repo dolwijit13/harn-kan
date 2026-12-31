@@ -6,12 +6,19 @@ import type { ExpenseDTO } from "@/lib/types";
 
 describe("Phase 2 & 3 helpers", () => {
   it("advances recurring dates safely with month-end clamping", () => {
-    expect(advanceRecurringDate("2026-01-31", "monthly")).toBe("2026-02-28");
-    expect(advanceRecurringDate("2024-01-31", "monthly")).toBe("2024-02-29");
-    expect(advanceRecurringDate("2026-12-15", "monthly")).toBe("2027-01-15");
-    expect(advanceRecurringDate("2026-12-25", "weekly")).toBe("2027-01-01");
-    expect(advanceRecurringDate("2026-12-25", "biweekly")).toBe("2027-01-08");
-    expect(advanceRecurringDate("2024-02-29", "yearly")).toBe("2025-02-28");
+    expect(advanceRecurringDate("2026-01-31", "monthly", 31)).toBe("2026-02-28");
+    expect(advanceRecurringDate("2024-01-31", "monthly", 31)).toBe("2024-02-29");
+    expect(advanceRecurringDate("2026-12-15", "monthly", 15)).toBe("2027-01-15");
+    expect(advanceRecurringDate("2026-12-25", "weekly", 25)).toBe("2027-01-01");
+    expect(advanceRecurringDate("2026-12-25", "biweekly", 25)).toBe("2027-01-08");
+    expect(advanceRecurringDate("2024-02-29", "yearly", 29)).toBe("2025-02-28");
+  });
+
+  it("returns a bill to its anchor day after a shorter month", () => {
+    const dates = ["2027-01-31"];
+    for (let i = 0; i < 4; i++) dates.push(advanceRecurringDate(dates[i], "monthly", 31));
+    expect(dates).toEqual(["2027-01-31", "2027-02-28", "2027-03-31", "2027-04-30", "2027-05-31"]);
+    expect(advanceRecurringDate("2027-02-28", "yearly", 29)).toBe("2028-02-29");
   });
 
   it("escapes CSV cells and neutralizes formula injection", () => {

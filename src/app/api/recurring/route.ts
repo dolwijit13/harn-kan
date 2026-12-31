@@ -4,6 +4,7 @@ import { getDb } from "@/db";
 import { categories, groupMembers, recurringExpenses, users } from "@/db/schema";
 import { logActivity } from "@/lib/activity";
 import { centsToDecimal, decimalToCents } from "@/lib/money";
+import { getAnchorDay } from "@/lib/recurring";
 import { createRecurringSchema } from "@/lib/validators";
 import {
   enforceRateLimit,
@@ -134,6 +135,7 @@ export async function POST(request: Request) {
         categoryId: parsed.categoryId,
         frequency: parsed.frequency,
         nextRunDate: parsed.nextRunDate,
+        anchorDay: getAnchorDay(parsed.nextRunDate),
         note: parsed.note ?? null,
         isActive: true,
         createdBy: user.id,

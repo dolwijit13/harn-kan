@@ -78,6 +78,10 @@ async function run() {
     )
   `;
 
+  await sql`ALTER TABLE "recurring_expenses" ADD COLUMN IF NOT EXISTS "anchor_day" integer`;
+  await sql`UPDATE "recurring_expenses" SET "anchor_day" = EXTRACT(DAY FROM "next_run_date") WHERE "anchor_day" IS NULL`;
+  await sql`ALTER TABLE "recurring_expenses" ALTER COLUMN "anchor_day" SET NOT NULL`;
+
   await sql`
     CREATE TABLE IF NOT EXISTS "push_subscriptions" (
       "id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,

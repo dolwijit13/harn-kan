@@ -259,6 +259,8 @@ export const recurringExpenses = pgTable(
       .references(() => categories.id, { onDelete: "restrict" }),
     frequency: text("frequency").$type<RecurringFrequency>().notNull().default("monthly"),
     nextRunDate: date("next_run_date", { mode: "string" }).notNull(),
+    /** Day of the month that monthly and yearly bills run on, clamped in shorter months. */
+    anchorDay: integer("anchor_day").notNull(),
     note: text("note"),
     isActive: boolean("is_active").notNull().default(true),
     createdBy: uuid("created_by")
