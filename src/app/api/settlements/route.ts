@@ -77,17 +77,20 @@ export async function POST(request: Request) {
     await requireGroupMember(user.id, parsed.groupId);
 
     const db = getDb();
-    const [groupRow] = await db
-      .select({ defaultCurrency: groups.defaultCurrency })
-      .from(groups)
-      .where(eq(groups.id, parsed.groupId))
-      .limit(1);
-    if (!groupRow) throw new HttpError(404, "Group not found");
+    const [groupRows, members] = await Promise.all([
+      db
+        .select({ defaultCurrency: groups.defaultCurrency })
+        .from(groups)
+        .where(eq(groups.id, parsed.groupId))
+        .limit(1),
+      db
+        .select({ userId: groupMembers.userId })
+        .from(groupMembers)
+        .where(eq(groupMembers.groupId, parsed.groupId)),
+    ]);
 
-    const members = await db
-      .select({ userId: groupMembers.userId })
-      .from(groupMembers)
-      .where(eq(groupMembers.groupId, parsed.groupId));
+    const groupRow = groupRows[0];
+    if (!groupRow) throw new HttpError(404, "Group not found");
     const memberSet = new Set(members.map((m) => m.userId));
 
     if (!memberSet.has(parsed.fromUserId) || !memberSet.has(parsed.toUserId)) {

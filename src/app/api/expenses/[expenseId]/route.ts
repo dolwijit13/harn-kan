@@ -1,13 +1,7 @@
 import { and, eq, isNull } from "drizzle-orm";
 import { z } from "zod";
 import { getDb } from "@/db";
-import {
-  categories,
-  expenses,
-  expenseSplits,
-  groupMembers,
-  groups,
-} from "@/db/schema";
+import { categories, expenses, expenseSplits, groupMembers, groups } from "@/db/schema";
 import { getExchangeRate } from "@/lib/fx";
 import {
   calculateSplits,
@@ -45,7 +39,6 @@ export async function PATCH(
       .select({
         id: expenses.id,
         groupId: expenses.groupId,
-        deletedAt: expenses.deletedAt,
       })
       .from(expenses)
       .where(and(eq(expenses.id, expenseId), isNull(expenses.deletedAt)))
@@ -57,19 +50,29 @@ export async function PATCH(
     const body = await request.json();
     const parsed = updateExpenseSchema.parse(body);
 
-    const [groupRow] = await db
-      .select({ defaultCurrency: groups.defaultCurrency })
-      .from(groups)
-      .where(eq(groups.id, existing.groupId))
-      .limit(1);
+    // Parallelize independent metadata lookups.
+    const [groupRows, members, categoryRows] = await Promise.all([
+      db
+        .select({ defaultCurrency: groups.defaultCurrency })
+        .from(groups)
+        .where(eq(groups.id, existing.groupId))
+        .limit(1),
+      db
+        .select({ userId: groupMembers.userId })
+        .from(groupMembers)
+        .where(eq(groupMembers.groupId, existing.groupId)),
+      db
+        .select({ id: categories.id })
+        .from(categories)
+        .where(eq(categories.id, parsed.categoryId))
+        .limit(1),
+    ]);
+
+    const groupRow = groupRows[0];
     if (!groupRow) throw new HttpError(404, "Group not found");
+    if (categoryRows.length === 0) throw new HttpError(400, "Invalid category selected");
 
-    const members = await db
-      .select({ userId: groupMembers.userId })
-      .from(groupMembers)
-      .where(eq(groupMembers.groupId, existing.groupId));
     const memberSet = new Set(members.map((m) => m.userId));
-
     if (!memberSet.has(parsed.paidBy)) {
       throw new HttpError(400, "Payer must be a member of this group");
     }
@@ -105,32 +108,27 @@ export async function PATCH(
       throw new HttpError(400, e instanceof Error ? e.message : "Invalid split calculation");
     }
 
-    const [categoryRow] = await db
-      .select({ id: categories.id })
-      .from(categories)
-      .where(eq(categories.id, parsed.categoryId))
-      .limit(1);
-    if (!categoryRow) throw new HttpError(400, "Invalid category selected");
+    await Promise.all([
+      db
+        .update(expenses)
+        .set({
+          description: parsed.description,
+          originalAmount: centsToDecimal(originalCents),
+          originalCurrency: parsed.originalCurrency,
+          exchangeRate: exchangeRateStr,
+          baseAmount: centsToDecimal(baseCents),
+          baseCurrency,
+          paidBy: parsed.paidBy,
+          splitType: parsed.splitType,
+          categoryId: parsed.categoryId,
+          expenseDate: parsed.expenseDate,
+          note: parsed.note ?? null,
+          updatedAt: new Date(),
+        })
+        .where(eq(expenses.id, expenseId)),
+      db.delete(expenseSplits).where(eq(expenseSplits.expenseId, expenseId)),
+    ]);
 
-    await db
-      .update(expenses)
-      .set({
-        description: parsed.description,
-        originalAmount: centsToDecimal(originalCents),
-        originalCurrency: parsed.originalCurrency,
-        exchangeRate: exchangeRateStr,
-        baseAmount: centsToDecimal(baseCents),
-        baseCurrency,
-        paidBy: parsed.paidBy,
-        splitType: parsed.splitType,
-        categoryId: parsed.categoryId,
-        expenseDate: parsed.expenseDate,
-        note: parsed.note ?? null,
-        updatedAt: new Date(),
-      })
-      .where(eq(expenses.id, expenseId));
-
-    await db.delete(expenseSplits).where(eq(expenseSplits.expenseId, expenseId));
     await db.insert(expenseSplits).values(
       calculatedSplits.map((s) => ({
         expenseId,
@@ -173,7 +171,6 @@ export async function DELETE(
     if (!existing) throw new HttpError(404, "Expense not found");
     await requireGroupMember(user.id, existing.groupId);
 
-    // Soft delete preserves audit trail while immediately excluding from balances & analytics.
     await db
       .update(expenses)
       .set({ deletedAt: new Date(), updatedAt: new Date() })

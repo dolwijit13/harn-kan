@@ -1,6 +1,7 @@
 import {
   boolean,
   date,
+  index,
   integer,
   numeric,
   pgTable,
@@ -85,7 +86,10 @@ export const groupMembers = pgTable(
     role: text("role").$type<"owner" | "member">().notNull().default("member"),
     joinedAt: timestamp("joined_at", { withTimezone: true }).defaultNow().notNull(),
   },
-  (gm) => [primaryKey({ columns: [gm.groupId, gm.userId] })]
+  (gm) => [
+    primaryKey({ columns: [gm.groupId, gm.userId] }),
+    index("idx_group_members_user_id").on(gm.userId),
+  ]
 );
 
 export const categories = pgTable("categories", {
@@ -100,65 +104,83 @@ export const categories = pgTable("categories", {
 
 export type SplitType = "equal" | "exact" | "percentage" | "shares" | "full_owed";
 
-export const expenses = pgTable("expenses", {
-  id: uuid("id").defaultRandom().primaryKey(),
-  groupId: uuid("group_id")
-    .notNull()
-    .references(() => groups.id, { onDelete: "cascade" }),
-  description: text("description").notNull(),
-  originalAmount: numeric("original_amount", { precision: 14, scale: 2 }).notNull(),
-  originalCurrency: text("original_currency").notNull(),
-  exchangeRate: numeric("exchange_rate", { precision: 16, scale: 6 }).notNull(),
-  baseAmount: numeric("base_amount", { precision: 14, scale: 2 }).notNull(),
-  baseCurrency: text("base_currency").notNull(),
-  paidBy: uuid("paid_by")
-    .notNull()
-    .references(() => users.id, { onDelete: "restrict" }),
-  splitType: text("split_type").$type<SplitType>().notNull().default("equal"),
-  categoryId: uuid("category_id")
-    .notNull()
-    .references(() => categories.id, { onDelete: "restrict" }),
-  expenseDate: date("expense_date", { mode: "string" }).notNull(),
-  note: text("note"),
-  createdBy: uuid("created_by")
-    .notNull()
-    .references(() => users.id, { onDelete: "restrict" }),
-  deletedAt: timestamp("deleted_at", { withTimezone: true }),
-  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
-  updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
-});
+export const expenses = pgTable(
+  "expenses",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    groupId: uuid("group_id")
+      .notNull()
+      .references(() => groups.id, { onDelete: "cascade" }),
+    description: text("description").notNull(),
+    originalAmount: numeric("original_amount", { precision: 14, scale: 2 }).notNull(),
+    originalCurrency: text("original_currency").notNull(),
+    exchangeRate: numeric("exchange_rate", { precision: 16, scale: 6 }).notNull(),
+    baseAmount: numeric("base_amount", { precision: 14, scale: 2 }).notNull(),
+    baseCurrency: text("base_currency").notNull(),
+    paidBy: uuid("paid_by")
+      .notNull()
+      .references(() => users.id, { onDelete: "restrict" }),
+    splitType: text("split_type").$type<SplitType>().notNull().default("equal"),
+    categoryId: uuid("category_id")
+      .notNull()
+      .references(() => categories.id, { onDelete: "restrict" }),
+    expenseDate: date("expense_date", { mode: "string" }).notNull(),
+    note: text("note"),
+    createdBy: uuid("created_by")
+      .notNull()
+      .references(() => users.id, { onDelete: "restrict" }),
+    deletedAt: timestamp("deleted_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (e) => [
+    index("idx_expenses_group_active_date").on(e.groupId, e.deletedAt, e.expenseDate),
+    index("idx_expenses_group_category").on(e.groupId, e.categoryId),
+  ]
+);
 
-export const expenseSplits = pgTable("expense_splits", {
-  id: uuid("id").defaultRandom().primaryKey(),
-  expenseId: uuid("expense_id")
-    .notNull()
-    .references(() => expenses.id, { onDelete: "cascade" }),
-  userId: uuid("user_id")
-    .notNull()
-    .references(() => users.id, { onDelete: "restrict" }),
-  owedAmountBase: numeric("owed_amount_base", { precision: 14, scale: 2 }).notNull(),
-  shareValue: numeric("share_value", { precision: 14, scale: 4 }),
-});
+export const expenseSplits = pgTable(
+  "expense_splits",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    expenseId: uuid("expense_id")
+      .notNull()
+      .references(() => expenses.id, { onDelete: "cascade" }),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "restrict" }),
+    owedAmountBase: numeric("owed_amount_base", { precision: 14, scale: 2 }).notNull(),
+    shareValue: numeric("share_value", { precision: 14, scale: 4 }),
+  },
+  (es) => [
+    index("idx_expense_splits_expense_id").on(es.expenseId),
+    index("idx_expense_splits_user_id").on(es.userId),
+  ]
+);
 
-export const settlements = pgTable("settlements", {
-  id: uuid("id").defaultRandom().primaryKey(),
-  groupId: uuid("group_id")
-    .notNull()
-    .references(() => groups.id, { onDelete: "cascade" }),
-  fromUserId: uuid("from_user_id")
-    .notNull()
-    .references(() => users.id, { onDelete: "restrict" }),
-  toUserId: uuid("to_user_id")
-    .notNull()
-    .references(() => users.id, { onDelete: "restrict" }),
-  amountBase: numeric("amount_base", { precision: 14, scale: 2 }).notNull(),
-  currency: text("currency").notNull(),
-  settledAt: timestamp("settled_at", { withTimezone: true }).defaultNow().notNull(),
-  note: text("note"),
-  createdBy: uuid("created_by")
-    .notNull()
-    .references(() => users.id, { onDelete: "restrict" }),
-});
+export const settlements = pgTable(
+  "settlements",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    groupId: uuid("group_id")
+      .notNull()
+      .references(() => groups.id, { onDelete: "cascade" }),
+    fromUserId: uuid("from_user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "restrict" }),
+    toUserId: uuid("to_user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "restrict" }),
+    amountBase: numeric("amount_base", { precision: 14, scale: 2 }).notNull(),
+    currency: text("currency").notNull(),
+    settledAt: timestamp("settled_at", { withTimezone: true }).defaultNow().notNull(),
+    note: text("note"),
+    createdBy: uuid("created_by")
+      .notNull()
+      .references(() => users.id, { onDelete: "restrict" }),
+  },
+  (s) => [index("idx_settlements_group_settled").on(s.groupId, s.settledAt)]
+);
 
 export const exchangeRates = pgTable(
   "exchange_rates",

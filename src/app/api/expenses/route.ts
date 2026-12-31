@@ -1,14 +1,7 @@
-import { and, desc, eq, gte, inArray, isNull, lte } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import { z } from "zod";
 import { getDb } from "@/db";
-import {
-  categories,
-  expenses,
-  expenseSplits,
-  groupMembers,
-  groups,
-  users,
-} from "@/db/schema";
+import { categories, expenses, expenseSplits, groupMembers, groups } from "@/db/schema";
 import { getExchangeRate } from "@/lib/fx";
 import {
   calculateSplits,
@@ -17,6 +10,7 @@ import {
   decimalToCents,
 } from "@/lib/money";
 import { createExpenseSchema, monthSchema } from "@/lib/validators";
+import { getGroupExpensesForUser } from "@/lib/workspace-queries";
 import {
   enforceRateLimit,
   handleApiError,
@@ -29,17 +23,7 @@ import {
 
 const groupIdQuerySchema = z.string().uuid("Valid groupId is required");
 const categoryFilterSchema = z.string().uuid().optional();
-
-function getMonthDateBounds(month: string): { start: string; end: string } {
-  const [yStr, mStr] = month.split("-");
-  const year = Number(yStr);
-  const monthIdx = Number(mStr) - 1;
-  const lastDay = new Date(Date.UTC(year, monthIdx + 1, 0)).getUTCDate();
-  return {
-    start: `${yStr}-${mStr}-01`,
-    end: `${yStr}-${mStr}-${String(lastDay).padStart(2, "0")}`,
-  };
-}
+const limitQuerySchema = z.coerce.number().int().min(1).max(200).optional();
 
 export async function GET(request: Request) {
   try {
@@ -50,107 +34,19 @@ export async function GET(request: Request) {
     const groupId = groupIdQuerySchema.parse(searchParams.get("groupId"));
     const monthParam = searchParams.get("month");
     const categoryParam = searchParams.get("categoryId");
+    const limitParam = searchParams.get("limit");
 
-    await requireGroupMember(user.id, groupId);
+    const month = monthParam ? monthSchema.parse(monthParam) : undefined;
+    const categoryId = categoryParam ? categoryFilterSchema.parse(categoryParam) : undefined;
+    const limit = limitParam ? limitQuerySchema.parse(limitParam) : undefined;
 
-    const conditions = [eq(expenses.groupId, groupId), isNull(expenses.deletedAt)];
-
-    if (monthParam) {
-      const month = monthSchema.parse(monthParam);
-      const { start, end } = getMonthDateBounds(month);
-      conditions.push(gte(expenses.expenseDate, start));
-      conditions.push(lte(expenses.expenseDate, end));
-    }
-
-    if (categoryParam) {
-      const catId = categoryFilterSchema.parse(categoryParam);
-      if (catId) conditions.push(eq(expenses.categoryId, catId));
-    }
-
-    const db = getDb();
-    const expenseRows = await db
-      .select({
-        id: expenses.id,
-        groupId: expenses.groupId,
-        description: expenses.description,
-        originalAmount: expenses.originalAmount,
-        originalCurrency: expenses.originalCurrency,
-        exchangeRate: expenses.exchangeRate,
-        baseAmount: expenses.baseAmount,
-        baseCurrency: expenses.baseCurrency,
-        paidBy: expenses.paidBy,
-        splitType: expenses.splitType,
-        categoryId: expenses.categoryId,
-        expenseDate: expenses.expenseDate,
-        note: expenses.note,
-        createdAt: expenses.createdAt,
-        categorySlug: categories.slug,
-        categoryName: categories.name,
-        categoryNameTh: categories.nameTh,
-        categoryIcon: categories.icon,
-        categoryColor: categories.color,
-        paidByName: users.name,
-      })
-      .from(expenses)
-      .innerJoin(categories, eq(categories.id, expenses.categoryId))
-      .innerJoin(users, eq(users.id, expenses.paidBy))
-      .where(and(...conditions))
-      .orderBy(desc(expenses.expenseDate), desc(expenses.createdAt));
-
-    const expenseIds = expenseRows.map((e) => e.id);
-    const splitRows =
-      expenseIds.length > 0
-        ? await db
-            .select({
-              expenseId: expenseSplits.expenseId,
-              userId: expenseSplits.userId,
-              userName: users.name,
-              owedAmountBase: expenseSplits.owedAmountBase,
-              shareValue: expenseSplits.shareValue,
-            })
-            .from(expenseSplits)
-            .innerJoin(users, eq(users.id, expenseSplits.userId))
-            .where(inArray(expenseSplits.expenseId, expenseIds))
-        : [];
-
-    const splitsByExpense = new Map<string, typeof splitRows>();
-    for (const s of splitRows) {
-      const list = splitsByExpense.get(s.expenseId) ?? [];
-      list.push(s);
-      splitsByExpense.set(s.expenseId, list);
-    }
-
-    const items = expenseRows.map((e) => ({
-      id: e.id,
-      groupId: e.groupId,
-      description: e.description,
-      originalAmount: e.originalAmount,
-      originalCurrency: e.originalCurrency,
-      exchangeRate: e.exchangeRate,
-      baseAmount: e.baseAmount,
-      baseCurrency: e.baseCurrency,
-      paidBy: e.paidBy,
-      paidByName: e.paidByName,
-      splitType: e.splitType,
-      categoryId: e.categoryId,
-      category: {
-        id: e.categoryId,
-        slug: e.categorySlug,
-        name: e.categoryName,
-        nameTh: e.categoryNameTh,
-        icon: e.categoryIcon,
-        color: e.categoryColor,
-      },
-      expenseDate: e.expenseDate,
-      note: e.note,
-      createdAt: e.createdAt.toISOString(),
-      splits: (splitsByExpense.get(e.id) ?? []).map((s) => ({
-        userId: s.userId,
-        userName: s.userName,
-        owedAmountBase: s.owedAmountBase,
-        shareValue: s.shareValue,
-      })),
-    }));
+    const items = await getGroupExpensesForUser({
+      userId: user.id,
+      groupId,
+      month,
+      categoryId,
+      limit,
+    });
 
     return jsonNoStore({ expenses: items });
   } catch (err) {
@@ -170,20 +66,29 @@ export async function POST(request: Request) {
     await requireGroupMember(user.id, parsed.groupId);
     const db = getDb();
 
-    const [groupRow] = await db
-      .select({ id: groups.id, defaultCurrency: groups.defaultCurrency })
-      .from(groups)
-      .where(eq(groups.id, parsed.groupId))
-      .limit(1);
+    // Parallelize independent metadata lookups.
+    const [groupRows, members, categoryRows] = await Promise.all([
+      db
+        .select({ id: groups.id, defaultCurrency: groups.defaultCurrency })
+        .from(groups)
+        .where(eq(groups.id, parsed.groupId))
+        .limit(1),
+      db
+        .select({ userId: groupMembers.userId })
+        .from(groupMembers)
+        .where(eq(groupMembers.groupId, parsed.groupId)),
+      db
+        .select({ id: categories.id })
+        .from(categories)
+        .where(eq(categories.id, parsed.categoryId))
+        .limit(1),
+    ]);
 
+    const groupRow = groupRows[0];
     if (!groupRow) throw new HttpError(404, "Group not found");
+    if (categoryRows.length === 0) throw new HttpError(400, "Invalid category selected");
 
-    const members = await db
-      .select({ userId: groupMembers.userId })
-      .from(groupMembers)
-      .where(eq(groupMembers.groupId, parsed.groupId));
     const memberSet = new Set(members.map((m) => m.userId));
-
     if (!memberSet.has(parsed.paidBy)) {
       throw new HttpError(400, "Payer must be a member of this group");
     }
@@ -217,16 +122,6 @@ export async function POST(request: Request) {
       });
     } catch (e) {
       throw new HttpError(400, e instanceof Error ? e.message : "Invalid split calculation");
-    }
-
-    const [categoryRow] = await db
-      .select({ id: categories.id })
-      .from(categories)
-      .where(eq(categories.id, parsed.categoryId))
-      .limit(1);
-
-    if (!categoryRow) {
-      throw new HttpError(400, "Invalid category selected");
     }
 
     const [inserted] = await db

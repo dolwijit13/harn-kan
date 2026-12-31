@@ -40,7 +40,7 @@ export default function HomePage() {
   const expensesQuery = useQuery({
     queryKey: ["expenses", activeGroupId, "recent"],
     queryFn: async () => {
-      const res = await fetch(`/api/expenses?groupId=${activeGroupId}`, { cache: "no-store" });
+      const res = await fetch(`/api/expenses?groupId=${activeGroupId}&limit=6`, { cache: "no-store" });
       if (!res.ok) throw new Error("Failed to load expenses");
       return res.json() as Promise<{ expenses: ExpenseDTO[] }>;
     },

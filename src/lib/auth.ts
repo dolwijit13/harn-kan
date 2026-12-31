@@ -45,8 +45,9 @@ export const { handlers, auth, signIn, signOut } = NextAuth(() => {
         clientSecret: process.env.AUTH_GOOGLE_SECRET,
       }),
     ],
+    // Encrypted JWT (JWE) session eliminates 2 DB roundtrips on every SSR and API request.
     session: {
-      strategy: hasDatabase ? "database" : "jwt",
+      strategy: "jwt",
       maxAge: 30 * 24 * 60 * 60, // 30 days
       updateAge: 24 * 60 * 60, // 1 day
     },
@@ -65,9 +66,10 @@ export const { handlers, auth, signIn, signOut } = NextAuth(() => {
       signIn: "/login",
     },
     callbacks: {
-      async session({ session, user }) {
-        if (session.user && user) {
-          session.user.id = user.id;
+      async jwt({ token, user, trigger, session }) {
+        if (user?.id) {
+          token.userId = user.id;
+          token.name = user.name;
           if (hasDatabase) {
             const db = getDb();
             const [row] = await db
@@ -75,11 +77,26 @@ export const { handlers, auth, signIn, signOut } = NextAuth(() => {
               .from(users)
               .where(eq(users.id, user.id))
               .limit(1);
-            session.user.defaultCurrency = row?.defaultCurrency ?? "THB";
-            if (row?.name) session.user.name = row.name;
+            token.defaultCurrency = row?.defaultCurrency ?? "THB";
+            if (row?.name) token.name = row.name;
           } else {
-            session.user.defaultCurrency = "THB";
+            token.defaultCurrency = "THB";
           }
+        }
+        if (trigger === "update" && session) {
+          const updateData = session as { name?: string; defaultCurrency?: string };
+          if (typeof updateData.name === "string") token.name = updateData.name;
+          if (typeof updateData.defaultCurrency === "string") {
+            token.defaultCurrency = updateData.defaultCurrency;
+          }
+        }
+        return token;
+      },
+      async session({ session, token }) {
+        if (session.user) {
+          session.user.id = String(token.userId ?? token.sub ?? "");
+          session.user.defaultCurrency = String(token.defaultCurrency ?? "THB");
+          if (typeof token.name === "string") session.user.name = token.name;
         }
         return session;
       },
@@ -90,7 +107,10 @@ export const { handlers, auth, signIn, signOut } = NextAuth(() => {
           try {
             await ensureUserWorkspace(user.id, "THB");
           } catch (err) {
-            console.error("[auth] Failed to provision starter workspace:", err instanceof Error ? err.message : "unknown");
+            console.error(
+              "[auth] Failed to provision starter workspace:",
+              err instanceof Error ? err.message : "unknown"
+            );
           }
         }
       },

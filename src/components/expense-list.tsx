@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { Pencil, Trash2 } from "lucide-react";
 import { CategoryIcon } from "./category-icon";
 import { ConfirmDialog } from "./confirm-dialog";
@@ -17,22 +18,39 @@ export function ExpenseList({
   expenses: ExpenseDTO[];
   compact?: boolean;
 }) {
+  const queryClient = useQueryClient();
   const { me, openEditExpense, invalidateWorkspace } = useWorkspace();
   const [deleting, setDeleting] = useState<ExpenseDTO | null>(null);
   const [deleteLoading, setDeleteLoading] = useState(false);
 
   const handleDelete = async () => {
     if (!deleting) return;
+    const targetId = deleting.id;
     setDeleteLoading(true);
+    setDeleting(null);
+
+    // Optimistically remove item from cached expense lists for instant feedback.
+    const previous = queryClient.getQueriesData<{ expenses: ExpenseDTO[] }>({
+      queryKey: ["expenses"],
+    });
+    queryClient.setQueriesData<{ expenses: ExpenseDTO[] }>(
+      { queryKey: ["expenses"] },
+      (old) =>
+        old ? { expenses: old.expenses.filter((e) => e.id !== targetId) } : old
+    );
+
     try {
-      const res = await fetch(`/api/expenses/${deleting.id}`, {
+      const res = await fetch(`/api/expenses/${targetId}`, {
         method: "DELETE",
       });
       if (!res.ok) {
         throw new Error("Failed to delete expense");
       }
       await invalidateWorkspace();
-      setDeleting(null);
+    } catch {
+      for (const [key, data] of previous) {
+        queryClient.setQueryData(key, data);
+      }
     } finally {
       setDeleteLoading(false);
     }

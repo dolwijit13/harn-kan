@@ -14,13 +14,29 @@ export async function GET() {
   try {
     const user = await requireUser();
     enforceRateLimit(`me:get:${user.id}`, 120, 60_000);
-    return jsonNoStore({
-      id: user.id,
-      name: user.name,
-      email: user.email,
-      image: user.image,
-      defaultCurrency: user.defaultCurrency,
-    });
+
+    const db = getDb();
+    const [row] = await db
+      .select({
+        id: users.id,
+        name: users.name,
+        email: users.email,
+        image: users.image,
+        defaultCurrency: users.defaultCurrency,
+      })
+      .from(users)
+      .where(eq(users.id, user.id))
+      .limit(1);
+
+    return jsonNoStore(
+      row ?? {
+        id: user.id,
+        name: user.name,
+        email: user.email,
+        image: user.image,
+        defaultCurrency: user.defaultCurrency,
+      }
+    );
   } catch (err) {
     return handleApiError(err);
   }

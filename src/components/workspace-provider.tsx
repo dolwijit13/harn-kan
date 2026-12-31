@@ -47,13 +47,21 @@ async function fetchJson<T>(url: string): Promise<T> {
 
 export function WorkspaceProvider({
   initialUser,
+  initialGroups = [],
+  initialGroupDetail = null,
+  initialHydratedAt,
   children,
 }: {
   initialUser: MeDTO;
+  initialGroups?: GroupSummaryDTO[];
+  initialGroupDetail?: GroupDetailDTO | null;
+  initialHydratedAt?: number;
   children: React.ReactNode;
 }) {
   const queryClient = useQueryClient();
-  const [selectedGroupId, setSelectedGroupId] = useState<string | null>(null);
+  const [selectedGroupId, setSelectedGroupId] = useState<string | null>(
+    initialGroupDetail?.id ?? initialGroups[0]?.id ?? null
+  );
   const [expenseSheetOpen, setExpenseSheetOpen] = useState(false);
   const [editingExpense, setEditingExpense] = useState<ExpenseDTO | null>(null);
   const [settleSheetOpen, setSettleSheetOpen] = useState(false);
@@ -67,11 +75,14 @@ export function WorkspaceProvider({
     queryKey: ["me"],
     queryFn: () => fetchJson<MeDTO>("/api/me"),
     initialData: initialUser,
+    initialDataUpdatedAt: initialHydratedAt,
   });
 
   const groupsQuery = useQuery({
     queryKey: ["groups"],
     queryFn: () => fetchJson<{ groups: GroupSummaryDTO[] }>("/api/groups"),
+    initialData: initialGroups.length > 0 ? { groups: initialGroups } : undefined,
+    initialDataUpdatedAt: initialGroups.length > 0 ? initialHydratedAt : undefined,
   });
 
   const groups = useMemo(() => groupsQuery.data?.groups ?? [], [groupsQuery.data]);
@@ -81,7 +92,7 @@ export function WorkspaceProvider({
     const saved =
       typeof window !== "undefined" ? window.localStorage.getItem(ACTIVE_GROUP_KEY) : null;
     if (saved && groups.some((g) => g.id === saved)) {
-      setSelectedGroupId((prev) => prev ?? saved);
+      setSelectedGroupId(saved);
       return;
     }
     setSelectedGroupId((prev) => {
@@ -103,10 +114,16 @@ export function WorkspaceProvider({
     }
   }, []);
 
+  const hasMatchingInitialDetail = Boolean(
+    initialGroupDetail && activeGroupId && initialGroupDetail.id === activeGroupId
+  );
+
   const groupDetailQuery = useQuery({
     queryKey: ["group", activeGroupId],
     queryFn: () => fetchJson<GroupDetailDTO>(`/api/groups/${activeGroupId}`),
     enabled: Boolean(activeGroupId),
+    initialData: hasMatchingInitialDetail ? initialGroupDetail! : undefined,
+    initialDataUpdatedAt: hasMatchingInitialDetail ? initialHydratedAt : undefined,
   });
 
   const invalidateWorkspace = useCallback(async () => {
