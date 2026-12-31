@@ -4,6 +4,7 @@ import { Check, ChevronRight, Plus, Trash2 } from "lucide-react";
 import type { SplitType } from "@/db/schema";
 import { formatMoneyFromCents, getCurrencyInfo } from "@/lib/currencies";
 import { calculateSplits, type CalculatedSplit } from "@/lib/money";
+import { spaceLatin } from "@/lib/utils";
 import type { MemberDTO } from "@/lib/types";
 
 const SPLIT_TABS: Array<{ value: SplitType; label: string }> = [
@@ -37,11 +38,6 @@ export function getPairOptions(members: MemberDTO[], myId: string): PairOption[]
     { payerId: other.id, otherId: myId, splitType: "equal" },
     { payerId: other.id, otherId: myId, splitType: "full_owed" },
   ];
-}
-
-/** Adds a space where Thai text meets a name in Latin letters. */
-export function spaceLatin(text: string): string {
-  return text.replace(/[\u0E00-\u0E7F](?=[A-Za-z])|[A-Za-z](?=[\u0E00-\u0E7F])/g, "$& ");
 }
 
 export function getPairLabel(option: PairOption, nameOf: (id: string) => string): string {
@@ -85,7 +81,7 @@ export function PairView({
       : undefined;
 
   return (
-    <div className="-mx-5 -mt-5">
+    <div className="-mx-5 -mt-2">
       {options.map((option) => {
         const cents = owedCents(option);
         return (
@@ -135,7 +131,7 @@ export function PayerView({
   onSelect: (id: string) => void;
 }) {
   return (
-    <div className="-mx-5 -mt-5">
+    <div className="-mx-5 -mt-2">
       {members.map((m) => (
         <button
           key={m.id}
@@ -195,7 +191,7 @@ export function SplitView({
 
   return (
     <div className="flex flex-1 flex-col">
-      <div className="-mt-3 mb-2 flex justify-between text-sm">
+      <div className="-mt-2 mb-2 flex justify-between text-sm">
         {SPLIT_TABS.map((tab) => (
           <button
             key={tab.value}
@@ -268,7 +264,7 @@ export function SplitView({
         <button
           type="button"
           onClick={onDone}
-          className="h-12 w-full rounded-2xl bg-brand text-base font-bold text-white hover:bg-brand-hover"
+          className="hk-btn hk-btn-primary w-full"
         >
           เสร็จ
         </button>

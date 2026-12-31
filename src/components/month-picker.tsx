@@ -1,0 +1,36 @@
+import { ChevronLeft, ChevronRight } from "lucide-react";
+import { shiftMonth } from "@/lib/utils";
+
+export function MonthPicker({
+  month,
+  onChange,
+  children,
+}: {
+  month: string;
+  onChange: (month: string) => void;
+  children: React.ReactNode;
+}) {
+  const buttonClass =
+    "flex h-11 w-11 items-center justify-center rounded-xl text-ink hover:bg-surface-muted";
+  return (
+    <div className="flex items-center justify-between">
+      <button
+        type="button"
+        onClick={() => onChange(shiftMonth(month, -1))}
+        className={buttonClass}
+        aria-label="เดือนก่อน"
+      >
+        <ChevronLeft className="h-5 w-5" />
+      </button>
+      {children}
+      <button
+        type="button"
+        onClick={() => onChange(shiftMonth(month, 1))}
+        className={buttonClass}
+        aria-label="เดือนถัดไป"
+      >
+        <ChevronRight className="h-5 w-5" />
+      </button>
+    </div>
+  );
+}

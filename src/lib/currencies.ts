@@ -6,20 +6,20 @@ export interface CurrencyInfo {
 }
 
 export const SUPPORTED_CURRENCIES: readonly CurrencyInfo[] = [
-  { code: "THB", symbol: "฿", name: "Thai Baht", decimals: 2 },
-  { code: "JPY", symbol: "¥", name: "Japanese Yen", decimals: 0 },
-  { code: "USD", symbol: "$", name: "US Dollar", decimals: 2 },
-  { code: "EUR", symbol: "€", name: "Euro", decimals: 2 },
-  { code: "GBP", symbol: "£", name: "British Pound", decimals: 2 },
-  { code: "KRW", symbol: "₩", name: "South Korean Won", decimals: 0 },
-  { code: "SGD", symbol: "S$", name: "Singapore Dollar", decimals: 2 },
-  { code: "TWD", symbol: "NT$", name: "Taiwan Dollar", decimals: 2 },
-  { code: "HKD", symbol: "HK$", name: "Hong Kong Dollar", decimals: 2 },
-  { code: "AUD", symbol: "A$", name: "Australian Dollar", decimals: 2 },
-  { code: "MYR", symbol: "RM", name: "Malaysian Ringgit", decimals: 2 },
-  { code: "VND", symbol: "₫", name: "Vietnamese Dong", decimals: 0 },
-  { code: "CHF", symbol: "CHF", name: "Swiss Franc", decimals: 2 },
-  { code: "CNY", symbol: "¥", name: "Chinese Yuan", decimals: 2 },
+  { code: "THB", symbol: "฿", name: "บาทไทย", decimals: 2 },
+  { code: "JPY", symbol: "¥", name: "เยนญี่ปุ่น", decimals: 0 },
+  { code: "USD", symbol: "$", name: "ดอลลาร์สหรัฐ", decimals: 2 },
+  { code: "EUR", symbol: "€", name: "ยูโร", decimals: 2 },
+  { code: "GBP", symbol: "£", name: "ปอนด์อังกฤษ", decimals: 2 },
+  { code: "KRW", symbol: "₩", name: "วอนเกาหลีใต้", decimals: 0 },
+  { code: "SGD", symbol: "S$", name: "ดอลลาร์สิงคโปร์", decimals: 2 },
+  { code: "TWD", symbol: "NT$", name: "ดอลลาร์ไต้หวัน", decimals: 2 },
+  { code: "HKD", symbol: "HK$", name: "ดอลลาร์ฮ่องกง", decimals: 2 },
+  { code: "AUD", symbol: "A$", name: "ดอลลาร์ออสเตรเลีย", decimals: 2 },
+  { code: "MYR", symbol: "RM", name: "ริงกิตมาเลเซีย", decimals: 2 },
+  { code: "VND", symbol: "₫", name: "ดองเวียดนาม", decimals: 0 },
+  { code: "CHF", symbol: "CHF", name: "ฟรังก์สวิส", decimals: 2 },
+  { code: "CNY", symbol: "¥", name: "หยวนจีน", decimals: 2 },
 ] as const;
 
 export const CURRENCY_CODES = SUPPORTED_CURRENCIES.map((c) => c.code);

@@ -1,14 +1,14 @@
 "use client";
 
 import { useState } from "react";
-import { HandCoins } from "lucide-react";
 import { ConfirmDialog } from "./confirm-dialog";
 import { useWorkspace } from "./workspace-provider";
 import { formatMoneyFromDecimal } from "@/lib/currencies";
+import { formatDisplayDate, getTodayDateString, transferLabel } from "@/lib/utils";
 import type { SettlementDTO } from "@/lib/types";
 
 export function SettlementList({ settlements }: { settlements: SettlementDTO[] }) {
-  const { me, invalidateWorkspace } = useWorkspace();
+  const { me, openSettleUp, invalidateWorkspace } = useWorkspace();
   const [undoing, setUndoing] = useState<SettlementDTO | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -21,90 +21,80 @@ export function SettlementList({ settlements }: { settlements: SettlementDTO[] }
       const res = await fetch(`/api/settlements/${undoing.id}`, { method: "DELETE" });
       if (!res.ok) {
         const body = (await res.json().catch(() => ({}))) as { error?: string };
-        throw new Error(body.error ?? "Failed to undo the settlement");
+        throw new Error(body.error ?? "ยกเลิกการโอนไม่สำเร็จ");
       }
       await invalidateWorkspace();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to undo the settlement");
+      setError(err instanceof Error ? err.message : "ยกเลิกการโอนไม่สำเร็จ");
     } finally {
       setLoading(false);
       setUndoing(null);
     }
   };
 
-  if (settlements.length === 0) {
-    return (
-      <div className="rounded-2xl border border-line bg-surface p-8 text-center">
-        <p className="text-sm font-medium text-ink">No settlements recorded yet</p>
-        <p className="mt-1 text-xs text-ink-muted">
-          Use &ldquo;Settle Up&rdquo; on the Home screen when transferring money back.
-        </p>
-      </div>
-    );
-  }
-
   const isRejecting = undoing !== null && undoing.createdBy !== me?.id;
 
   return (
-    <>
+    <div className="space-y-3">
       {error && (
-        <p role="alert" className="rounded-xl bg-owe-soft px-3 py-2 text-xs font-medium text-owe">
+        <p role="alert" className="hk-error">
           {error}
         </p>
       )}
-      <ul className="divide-y divide-line overflow-hidden rounded-2xl border border-line bg-surface">
-        {settlements.map((s) => (
-          <li key={s.id} className="flex items-center justify-between gap-3 px-4 py-3.5">
-            <div className="flex items-center gap-3 min-w-0">
-              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-brand-soft text-brand">
-                <HandCoins className="h-5 w-5" />
-              </div>
-              <div className="min-w-0">
-                <p className="truncate text-sm font-semibold text-ink">
-                  {s.fromUserName ?? "Member"} paid {s.toUserName ?? "Member"}
+
+      {settlements.length === 0 ? (
+        <div className="rounded-xl bg-surface p-6 text-center">
+          <p className="text-[15px] font-semibold text-ink">ยังไม่มีการโอน</p>
+          <p className="mt-1 text-sm text-ink-muted">โอนเงินคืนกันแล้ว บันทึกไว้ที่นี่ได้</p>
+        </div>
+      ) : (
+        <ul className="hk-list">
+          {settlements.map((s) => (
+            <li key={s.id}>
+              <div className="min-w-0 flex-1">
+                <p className="break-words">{transferLabel(s, me?.id)}</p>
+                <p className="text-[13px] text-ink-muted">
+                  {formatDisplayDate(getTodayDateString(new Date(s.settledAt)))}
                 </p>
-                <p className="text-xs text-ink-muted truncate">
-                  {new Date(s.settledAt).toLocaleDateString("en-GB", {
-                    day: "numeric",
-                    month: "short",
-                    year: "numeric",
-                  })}
-                  {s.note ? ` · ${s.note}` : ""}
-                </p>
+                {s.note && <p className="break-words text-[13px] text-ink-muted">{s.note}</p>}
               </div>
-            </div>
-            <div className="shrink-0 text-right">
-              <p className="text-sm font-semibold tabular-nums text-brand">
-                {formatMoneyFromDecimal(s.amountBase, s.currency)}
-              </p>
-              {(s.createdBy === me?.id || s.toUserId === me?.id) && (
-                <button
-                  type="button"
-                  onClick={() => setUndoing(s)}
-                  className="mt-1 rounded-lg border border-line px-2.5 py-1 text-xs font-semibold text-ink hover:bg-owe-soft hover:text-owe transition-colors"
-                >
-                  {s.createdBy === me?.id ? "Undo" : "Not received"}
-                </button>
-              )}
-            </div>
-          </li>
-        ))}
-      </ul>
+              <div className="flex shrink-0 flex-col items-end">
+                <span className="font-semibold tabular-nums">
+                  {formatMoneyFromDecimal(s.amountBase, s.currency)}
+                </span>
+                {(s.createdBy === me?.id || s.toUserId === me?.id) && (
+                  <button
+                    type="button"
+                    onClick={() => setUndoing(s)}
+                    className="-mb-1 -mr-2 min-h-9 px-2 text-sm font-semibold text-ink-muted"
+                  >
+                    {s.createdBy === me?.id ? "ยกเลิก" : "ยังไม่ได้รับ"}
+                  </button>
+                )}
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+
+      <button type="button" onClick={() => openSettleUp()} className="hk-btn w-full bg-surface text-brand">
+        บันทึกการโอน
+      </button>
 
       <ConfirmDialog
         open={Boolean(undoing)}
-        title={isRejecting ? "Payment not received?" : "Undo this settlement?"}
+        title={isRejecting ? "ยังไม่ได้รับเงินนี้?" : "ยกเลิกการโอนนี้?"}
         description={
           undoing
-            ? `${formatMoneyFromDecimal(undoing.amountBase, undoing.currency)} from ${undoing.fromUserName ?? "Member"} to ${undoing.toUserName ?? "Member"} will stop counting, and the debt will be open again. The other members will be notified.`
+            ? `${transferLabel(undoing, me?.id)} ${formatMoneyFromDecimal(undoing.amountBase, undoing.currency)} จะไม่ถูกนับ ยอดค้างจะกลับมาเหมือนเดิม และคนอื่นในกลุ่มจะได้แจ้งเตือน`
             : ""
         }
-        confirmLabel={isRejecting ? "Not received" : "Undo"}
+        confirmLabel={isRejecting ? "ยังไม่ได้รับ" : "ยกเลิกการโอน"}
         destructive
         loading={loading}
         onConfirm={() => void handleUndo()}
         onCancel={() => setUndoing(null)}
       />
-    </>
+    </div>
   );
 }

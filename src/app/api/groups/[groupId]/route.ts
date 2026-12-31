@@ -57,7 +57,7 @@ export async function PATCH(
 
     const db = getDb();
     if (Object.keys(updates).length === 0) {
-      throw new HttpError(400, "No fields to update");
+      throw new HttpError(400, "ไม่มีอะไรให้แก้ไข");
     }
 
     if (updates.defaultCurrency !== undefined) {
@@ -89,7 +89,7 @@ export async function PATCH(
       ) {
         throw new HttpError(
           409,
-          "The currency can't change once the space has expenses, settlements or recurring bills."
+          "เปลี่ยนสกุลเงินไม่ได้ เพราะกลุ่มนี้มีรายการ การโอน หรือบิลประจำแล้ว"
         );
       }
     }
@@ -106,7 +106,7 @@ export async function PATCH(
         inviteCode: groups.inviteCode,
       });
 
-    if (!updated) throw new HttpError(404, "Group not found");
+    if (!updated) throw new HttpError(404, "ไม่พบกลุ่มนี้");
 
     void logActivity({
       groupId,
@@ -114,7 +114,7 @@ export async function PATCH(
       action: "group_updated",
       entityType: "group",
       entityId: groupId,
-      summary: `Updated space settings (${updated.name}, ${updated.defaultCurrency})`,
+      summary: `แก้ไขการตั้งค่ากลุ่ม (${updated.name}, ${updated.defaultCurrency})`,
     });
 
     return jsonNoStore(updated);
@@ -143,7 +143,7 @@ export async function DELETE(
       .where(eq(groupMembers.groupId, groupId));
 
     if (role !== "owner" && members.length > 1) {
-      throw new HttpError(403, "Only the space owner can delete this space");
+      throw new HttpError(403, "เจ้าของกลุ่มเท่านั้นที่ลบกลุ่มได้");
     }
 
     const deleted = await db
@@ -152,7 +152,7 @@ export async function DELETE(
       .returning({ id: groups.id });
 
     if (deleted.length === 0) {
-      throw new HttpError(404, "Group not found");
+      throw new HttpError(404, "ไม่พบกลุ่มนี้");
     }
 
     return jsonNoStore({ id: groupId, deleted: true });

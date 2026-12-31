@@ -22,8 +22,6 @@ export interface MemberDTO {
   role: "owner" | "member";
   netBalanceCents: number;
   netBalanceAmount: string;
-  pairwiseBalanceCents: number;
-  pairwiseBalanceAmount: string;
 }
 
 export interface SimplifiedDebtDTO {

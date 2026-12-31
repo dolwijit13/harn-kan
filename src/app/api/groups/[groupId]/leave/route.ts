@@ -41,7 +41,7 @@ export async function POST(
       .orderBy(asc(groupMembers.joinedAt));
 
     if (members.length <= 1) {
-      throw new HttpError(400, "You are the only member — delete this space instead.");
+      throw new HttpError(400, "คุณเป็นสมาชิกคนเดียว ให้ลบกลุ่มแทน");
     }
 
     const [{ myNetBalanceCents }, bills] = await Promise.all([
@@ -55,12 +55,12 @@ export async function POST(
         .where(eq(recurringExpenses.groupId, groupId)),
     ]);
     if (myNetBalanceCents !== 0) {
-      throw new HttpError(409, "Settle your balance before you leave this space.");
+      throw new HttpError(409, "เคลียร์ยอดของคุณก่อนออกจากกลุ่ม");
     }
     if (
       bills.some((b) => b.paidBy === user.id || b.participants.some((p) => p.userId === user.id))
     ) {
-      throw new HttpError(409, "Delete the recurring bills that include you before you leave.");
+      throw new HttpError(409, "ลบบิลประจำที่มีชื่อคุณก่อนออกจากกลุ่ม");
     }
 
     const remaining = members.filter((m) => m.userId !== user.id);
@@ -88,7 +88,7 @@ export async function POST(
       action: "member_left",
       entityType: "group",
       entityId: groupId,
-      summary: "Left the space",
+      summary: "ออกจากกลุ่ม",
     });
 
     return jsonNoStore({ id: groupId, left: true });

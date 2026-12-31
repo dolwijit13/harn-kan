@@ -9,12 +9,12 @@ Mobile-first expense-splitting PWA for couples and small groups, with multi-curr
 - **Flexible Splitting** — Split expenses equally, 100% owed, exact amounts, percentages, shares, or itemized bills (with SC% & VAT%).
 - **Multi-Currency FX** — Automatic currency conversion into each space's base currency with historical rate caching and manual override.
 - **Balances & Settle Up** — Real-time net balances, settlement tracking (excluded from spending charts), and debt simplification for groups with >2 members.
-- **Monthly Analytics** — Total household spending, personal share, MoM % change, category donut chart, and 6M/12M trend chart.
+- **Monthly Analytics** — Total household spending, personal share, MoM % change, category breakdown, and 6M/12M trend chart.
 - **Extras** — Recurring bills, receipt attachments, comments & activity feed, search/filters with CSV export, dark/light theme, and optional PWA Web Push notifications.
 
 ## Tech Stack
 
-Next.js 15 (App Router) · TypeScript · Tailwind CSS · Neon PostgreSQL · Drizzle ORM · Auth.js v5 · TanStack Query · Recharts
+Next.js 15 (App Router) · TypeScript · Tailwind CSS · Neon PostgreSQL · Drizzle ORM · Auth.js v5 · TanStack Query
 
 ## Getting Started
 

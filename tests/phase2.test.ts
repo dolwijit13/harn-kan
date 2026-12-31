@@ -83,12 +83,12 @@ describe("Phase 2 & 3 helpers", () => {
     const spoofedSvg = Buffer.from("<svg xmlns='http://www.w3.org/2000/svg'><script>alert(1)</script></svg>");
     expect(() =>
       validateReceiptUpload({ buffer: spoofedSvg, originalName: "receipt.png" })
-    ).toThrow(/JPEG, PNG, or WebP/);
+    ).toThrow(/JPEG, PNG หรือ WebP/);
 
     const oversized = Buffer.alloc(2 * 1024 * 1024 + 1, 0);
     validPng.copy(oversized, 0);
     expect(() =>
       validateReceiptUpload({ buffer: oversized, originalName: "big.png" })
-    ).toThrow(/smaller than 2 MB/);
+    ).toThrow(/เล็กกว่า 2 MB/);
   });
 });

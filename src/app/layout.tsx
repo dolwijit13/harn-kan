@@ -4,7 +4,7 @@ import "./globals.css";
 
 export const metadata: Metadata = {
   title: "หารกัน",
-  description: "Couple-first multi-currency expense splitting and monthly analytics.",
+  description: "หารค่าใช้จ่ายกับแฟนและเพื่อน ใช้ได้หลายสกุลเงิน",
   appleWebApp: {
     capable: true,
     statusBarStyle: "default",
@@ -22,8 +22,8 @@ export const viewport: Viewport = {
   maximumScale: 1,
   viewportFit: "cover",
   themeColor: [
-    { media: "(prefers-color-scheme: light)", color: "#FAF9F6" },
-    { media: "(prefers-color-scheme: dark)", color: "#121210" },
+    { media: "(prefers-color-scheme: light)", color: "#F2F3F2" },
+    { media: "(prefers-color-scheme: dark)", color: "#0F1211" },
   ],
 };
 

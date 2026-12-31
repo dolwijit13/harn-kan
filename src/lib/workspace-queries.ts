@@ -14,7 +14,6 @@ import { computeMonthlyAnalytics, type MonthlyAnalyticsResult } from "./analytic
 import { ensureUserWorkspace } from "./bootstrap";
 import {
   calculateMemberNetBalances,
-  calculatePairwiseBalances,
   centsToDecimal,
   simplifyDebts,
 } from "./money";
@@ -211,7 +210,7 @@ export async function getGroupDetailForUser(
     .limit(1);
 
   if (!groupRow) {
-    throw new HttpError(403, "You do not have access to this space");
+    throw new HttpError(403, "คุณไม่ได้อยู่ในกลุ่มนี้");
   }
 
   const [memberRows, expenseWithSplitsRows, groupSettlements, categoryRows] = await Promise.all([
@@ -266,19 +265,15 @@ export async function getGroupDetailForUser(
   const balanceExpenses = Array.from(expenseMap.values());
   const memberIds = memberRows.map((m) => m.id);
   const netMap = calculateMemberNetBalances(balanceExpenses, groupSettlements, memberIds);
-  const pairwiseMap = calculatePairwiseBalances(balanceExpenses, groupSettlements, userId);
   const nameMap = new Map(memberRows.map((m) => [m.id, m.name]));
 
   const members = memberRows.map((m) => {
     const netBalanceCents = netMap[m.id] ?? 0;
-    const pairwiseBalanceCents = m.id === userId ? 0 : (pairwiseMap[m.id] ?? 0);
     return {
       ...m,
       email: m.id === userId ? m.email : maskEmail(m.email),
       netBalanceCents,
       netBalanceAmount: centsToDecimal(netBalanceCents),
-      pairwiseBalanceCents,
-      pairwiseBalanceAmount: centsToDecimal(pairwiseBalanceCents),
     };
   });
 
@@ -446,7 +441,7 @@ export async function getGroupAnalyticsForUser(params: {
     .limit(1);
 
   if (!groupRow) {
-    throw new HttpError(403, "You do not have access to this space");
+    throw new HttpError(403, "คุณไม่ได้อยู่ในกลุ่มนี้");
   }
 
   const earliestMonth = shiftMonth(month, -(trendMonths - 1));

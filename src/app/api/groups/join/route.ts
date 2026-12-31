@@ -34,7 +34,7 @@ export async function POST(request: Request) {
       .limit(1);
 
     if (!group) {
-      throw new HttpError(404, "Invite link is invalid or expired");
+      throw new HttpError(404, "ลิงก์ชวนนี้ใช้ไม่ได้แล้ว");
     }
 
     await db
@@ -52,7 +52,7 @@ export async function POST(request: Request) {
       action: "member_joined",
       entityType: "group",
       entityId: group.id,
-      summary: `Joined "${group.name}"`,
+      summary: `เข้ากลุ่ม "${group.name}"`,
     });
 
     return jsonNoStore({ group });

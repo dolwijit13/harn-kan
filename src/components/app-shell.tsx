@@ -20,10 +20,10 @@ import { ExpenseSheet } from "./expense-sheet";
 import { SettleUpDialog } from "./settle-up-dialog";
 
 const NAV_ITEMS = [
-  { href: "/", label: "Home", icon: Home },
-  { href: "/expenses", label: "Expenses", icon: ReceiptText },
-  { href: "/analytics", label: "Analytics", icon: BarChart3 },
-  { href: "/settings", label: "Settings", icon: Settings },
+  { href: "/", label: "หน้าแรก", icon: Home },
+  { href: "/expenses", label: "รายการ", icon: ReceiptText },
+  { href: "/analytics", label: "สรุป", icon: BarChart3 },
+  { href: "/settings", label: "ตั้งค่า", icon: Settings },
 ];
 
 export function AppShell({ children }: { children: React.ReactNode }) {
@@ -51,15 +51,14 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   return (
     <div className="bg-canvas text-ink">
-      {/* Top Bar */}
-      <header className="sticky top-0 z-30 border-b border-line bg-surface/95 backdrop-blur-sm pt-safe">
+      <header className="sticky top-0 z-30 bg-canvas pt-safe">
         {isNavigating && (
           <div className="pointer-events-none absolute top-0 left-0 right-0 h-0.5 overflow-hidden">
             <div className="hk-nav-progress h-full w-1/3 bg-brand" />
           </div>
         )}
-        <div className="mx-auto flex h-14 max-w-4xl items-center justify-between gap-3 px-4">
-          <div className="flex items-center gap-3 min-w-0">
+        <div className="mx-auto flex h-14 max-w-4xl items-center px-4">
+          <div className="flex min-w-0 items-center gap-2">
             <Link
               href="/"
               prefetch={true}
@@ -77,16 +76,16 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 <select
                   value={activeGroupId ?? ""}
                   onChange={(e) => setActiveGroupId(e.target.value)}
-                  className="appearance-none rounded-xl border border-line bg-surface-muted py-1.5 pl-3 pr-8 text-xs font-semibold text-ink focus:border-brand focus:outline-none truncate max-w-[180px]"
-                  aria-label="Active space"
+                  className="appearance-none h-11 max-w-[180px] truncate rounded-xl bg-transparent pl-1 pr-7 text-base font-semibold text-ink [field-sizing:content] focus:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+                  aria-label="เลือกกลุ่ม"
                 >
                   {groups.map((g) => (
                     <option key={g.id} value={g.id}>
-                      {g.name} ({g.defaultCurrency})
+                      {g.name}
                     </option>
                   ))}
                 </select>
-                <ChevronDown className="pointer-events-none absolute right-2 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-ink-muted" />
+                <ChevronDown className="pointer-events-none absolute right-1.5 top-1/2 h-4 w-4 -translate-y-1/2" />
               </div>
             )}
           </div>
@@ -95,14 +94,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             type="button"
             onClick={() => void handleRefresh()}
             disabled={refreshing}
-            aria-label="Refresh"
-            className="ml-auto flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-ink-muted hover:bg-surface-muted hover:text-ink transition-colors"
+            aria-label="รีเฟรช"
+            className="ml-auto flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-ink hover:bg-surface-muted"
           >
-            <RefreshCw className={`h-4 w-4 ${refreshing ? "animate-spin" : ""}`} />
+            <RefreshCw className={`h-5 w-5 ${refreshing ? "animate-spin" : ""}`} />
           </button>
 
-          {/* Desktop Navigation */}
-          <nav className="hidden items-center gap-1 md:flex" aria-label="Main navigation">
+          <nav className="hidden items-center gap-1 md:flex" aria-label="เมนูหลัก">
             {NAV_ITEMS.map((item) => {
               const active = activePath === item.href;
               return (
@@ -113,8 +111,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   onClick={() => handleNavClick(item.href)}
                   className={`rounded-lg px-3 py-1.5 text-sm font-medium transition-colors ${
                     active
-                      ? "bg-brand-soft text-brand"
-                      : "text-ink-muted hover:bg-surface-muted hover:text-ink"
+                      ? "font-semibold text-brand"
+                      : "text-ink-muted hover:text-ink"
                   }`}
                 >
                   {item.label}
@@ -127,48 +125,42 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               onClick={() => handleNavClick("/groups")}
               className={`rounded-lg px-3 py-1.5 text-sm font-medium transition-colors ${
                 activePath === "/groups"
-                  ? "bg-brand-soft text-brand"
-                  : "text-ink-muted hover:bg-surface-muted hover:text-ink"
+                  ? "font-semibold text-brand"
+                  : "text-ink-muted hover:text-ink"
               }`}
             >
-              Spaces
+              กลุ่ม
             </Link>
             <button
               type="button"
               onClick={openAddExpense}
               disabled={!activeGroup}
-              className="ml-2 inline-flex items-center gap-1.5 rounded-xl bg-brand px-3.5 py-2 text-xs font-semibold text-white hover:bg-brand-hover active:scale-95 transition disabled:opacity-50"
+              className="hk-btn hk-btn-primary ml-2"
             >
               <Plus className="h-4 w-4" />
-              Add Expense
+              เพิ่มรายการ
             </button>
           </nav>
 
-          {/* Mobile Groups Shortcut */}
           <Link
             href="/groups"
             prefetch={true}
             onClick={() => handleNavClick("/groups")}
-            className={`flex shrink-0 items-center gap-1 rounded-xl border px-2.5 py-1.5 text-xs font-medium transition-colors md:hidden ${
-              activePath === "/groups"
-                ? "border-brand bg-brand-soft text-brand"
-                : "border-line text-ink-muted hover:text-ink"
+            className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl md:hidden ${
+              activePath === "/groups" ? "text-brand" : "text-ink"
             }`}
-            aria-label="Manage spaces"
+            aria-label="จัดการกลุ่ม"
           >
-            <Users className="h-3.5 w-3.5" />
-            Spaces
+            <Users className="h-5 w-5" />
           </Link>
         </div>
       </header>
 
-      {/* Main Content */}
-      <main className="mx-auto max-w-4xl px-4 py-5 pb-28 md:pb-10">{children}</main>
+      <main className="mx-auto max-w-2xl px-4 pb-28 pt-2 md:pb-10">{children}</main>
 
-      {/* Mobile Bottom Navigation */}
       <nav
-        className="fixed bottom-0 left-0 right-0 z-30 border-t border-line bg-surface pb-safe md:hidden"
-        aria-label="Mobile navigation"
+        className="fixed bottom-0 left-0 right-0 z-30 border-t border-line bg-canvas pb-safe md:hidden"
+        aria-label="เมนูหลัก"
       >
         <div className="mx-auto grid max-w-md grid-cols-5 items-center px-2 pt-2">
           {NAV_ITEMS.slice(0, 2).map((item) => {
@@ -180,7 +172,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 href={item.href}
                 prefetch={true}
                 onClick={() => handleNavClick(item.href)}
-                className={`flex flex-col items-center gap-0.5 py-1 text-[11px] font-medium active:scale-95 transition-transform ${
+                className={`flex flex-col items-center gap-0.5 py-1 text-[11px] font-medium ${
                   active ? "text-brand" : "text-ink-muted"
                 }`}
               >
@@ -195,8 +187,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               type="button"
               onClick={openAddExpense}
               disabled={!activeGroup}
-              aria-label="Add Expense"
-              className="flex h-12 w-12 -translate-y-2 items-center justify-center rounded-2xl bg-brand text-white shadow-md hover:bg-brand-hover active:scale-95 transition disabled:opacity-50"
+              aria-label="เพิ่มรายการ"
+              className="flex h-[50px] w-[50px] items-center justify-center rounded-full bg-brand text-on-brand hover:bg-brand-hover disabled:opacity-50"
             >
               <Plus className="h-6 w-6" />
             </button>
@@ -211,7 +203,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 href={item.href}
                 prefetch={true}
                 onClick={() => handleNavClick(item.href)}
-                className={`flex flex-col items-center gap-0.5 py-1 text-[11px] font-medium active:scale-95 transition-transform ${
+                className={`flex flex-col items-center gap-0.5 py-1 text-[11px] font-medium ${
                   active ? "text-brand" : "text-ink-muted"
                 }`}
               >

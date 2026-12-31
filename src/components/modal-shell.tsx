@@ -66,37 +66,37 @@ export function ModalShell({
         aria-hidden="true"
       />
       <div
-        className={`relative z-10 w-full ${wide ? "sm:max-w-lg" : "sm:max-w-md"} max-h-[92vh] overflow-y-auto rounded-t-2xl sm:rounded-2xl border border-line bg-surface shadow-lg will-change-transform ${closing ? "hk-sheet-exit" : "hk-sheet-enter"}`}
+        className={`relative z-10 w-full ${wide ? "sm:max-w-lg" : "sm:max-w-md"} max-h-[92vh] overflow-y-auto rounded-t-2xl sm:rounded-2xl bg-surface will-change-transform ${closing ? "hk-sheet-exit" : "hk-sheet-enter"}`}
       >
         <div className="flex justify-center pt-2 sm:hidden">
           <div className="h-1 w-10 rounded-full bg-line" />
         </div>
-        <div className="sticky top-0 z-10 flex items-center justify-between border-b border-line bg-surface px-5 py-3">
+        <div className="sticky top-0 z-10 flex items-center justify-between gap-2 bg-surface px-5 py-2">
           {onBack && (
             <button
               type="button"
               onClick={onBack}
-              className="-ml-1.5 rounded-full p-1.5 text-ink-muted hover:bg-surface-muted hover:text-ink transition-colors"
-              aria-label="Back"
+              className="-ml-3 rounded-full p-3 text-ink-muted hover:bg-surface-muted hover:text-ink transition-colors"
+              aria-label="ย้อนกลับ"
             >
               <ChevronLeft className="h-5 w-5" />
             </button>
           )}
-          <h2 className="text-base font-semibold text-ink">{title}</h2>
+          <h2 className="min-w-0 break-words text-[17px] font-semibold text-ink">{title}</h2>
           {onBack ? (
-            <span className="w-8" />
+            <span className="w-8 shrink-0" />
           ) : (
             <button
               type="button"
               onClick={onClose}
-              className="rounded-full p-1.5 text-ink-muted hover:bg-surface-muted hover:text-ink transition-colors"
-              aria-label="Close"
+              className="-mr-3 shrink-0 rounded-full p-3 text-ink-muted hover:bg-surface-muted hover:text-ink transition-colors"
+              aria-label="ปิด"
             >
               <X className="h-5 w-5" />
             </button>
           )}
         </div>
-        <div className="p-5 pb-safe">{children}</div>
+        <div className="px-5 pb-safe pt-2">{children}</div>
       </div>
     </div>
   );

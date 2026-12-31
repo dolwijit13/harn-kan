@@ -41,7 +41,7 @@ export async function PATCH(
       .where(eq(recurringExpenses.id, recurringId))
       .limit(1);
 
-    if (!existing) throw new HttpError(404, "Recurring expense not found");
+    if (!existing) throw new HttpError(404, "ไม่พบบิลประจำนี้");
     await requireGroupMember(user.id, existing.groupId);
 
     const body = await request.json();
@@ -105,7 +105,7 @@ export async function DELETE(
       .where(eq(recurringExpenses.id, recurringId))
       .limit(1);
 
-    if (!existing) throw new HttpError(404, "Recurring expense not found");
+    if (!existing) throw new HttpError(404, "ไม่พบบิลประจำนี้");
     await requireGroupMember(user.id, existing.groupId);
 
     await db.delete(recurringExpenses).where(eq(recurringExpenses.id, recurringId));

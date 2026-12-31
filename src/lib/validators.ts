@@ -6,47 +6,47 @@ export const currencyCodeSchema = z
   .trim()
   .toUpperCase()
   .refine((val) => CURRENCY_CODES.includes(val), {
-    message: "Unsupported currency code",
+    message: "ไม่รองรับสกุลเงินนี้",
   });
 
 export const decimalAmountSchema = z
   .string()
   .trim()
-  .regex(/^\d+(?:\.\d{1,2})?$/, "Enter a valid positive amount (up to 2 decimal places)")
+  .regex(/^\d+(?:\.\d{1,2})?$/, "ใส่จำนวนเงินเป็นตัวเลข ทศนิยมไม่เกิน 2 ตำแหน่ง")
   .refine((val) => Number(val) > 0 && Number(val) <= 99_999_999.99, {
-    message: "Amount must be between 0.01 and 99,999,999.99",
+    message: "จำนวนเงินต้องอยู่ระหว่าง 0.01 ถึง 99,999,999.99",
   });
 
 export const percentageZeroToHundredSchema = z
   .string()
   .trim()
-  .regex(/^\d+(?:\.\d{1,2})?$/, "Enter a valid percentage (0 to 100)")
+  .regex(/^\d+(?:\.\d{1,2})?$/, "ใส่เปอร์เซ็นต์ 0 ถึง 100")
   .refine((val) => Number(val) >= 0 && Number(val) <= 100, {
-    message: "Percentage must be between 0 and 100",
+    message: "เปอร์เซ็นต์ต้องอยู่ระหว่าง 0 ถึง 100",
   });
 
 export const decimalRateSchema = z
   .string()
   .trim()
-  .regex(/^\d+(?:\.\d{1,6})?$/, "Enter a valid positive exchange rate")
+  .regex(/^\d+(?:\.\d{1,6})?$/, "ใส่เรตเป็นตัวเลขที่มากกว่า 0")
   .refine((val) => Number(val) > 0 && Number(val) <= 1_000_000, {
-    message: "Exchange rate must be greater than zero",
+    message: "เรตต้องมากกว่า 0",
   });
 
 export const splitValueSchema = z
   .string()
   .trim()
-  .regex(/^\d+(?:\.\d{1,4})?$/, "Enter a valid numeric split value");
+  .regex(/^\d+(?:\.\d{1,4})?$/, "ใส่ส่วนที่หารเป็นตัวเลข");
 
 export const isoDateSchema = z
   .string()
   .trim()
-  .regex(/^\d{4}-\d{2}-\d{2}$/, "Date must be YYYY-MM-DD");
+  .regex(/^\d{4}-\d{2}-\d{2}$/, "วันที่ไม่ถูกต้อง");
 
 export const monthSchema = z
   .string()
   .trim()
-  .regex(/^\d{4}-(0[1-9]|1[0-2])$/, "Month must be YYYY-MM");
+  .regex(/^\d{4}-(0[1-9]|1[0-2])$/, "เดือนไม่ถูกต้อง");
 
 export const splitTypeSchema = z.enum([
   "equal",
@@ -66,24 +66,24 @@ export const standardSplitTypeSchema = z.enum([
 ]);
 
 export const itemizedItemSchema = z.object({
-  name: z.string().trim().min(1, "Item name is required").max(80),
+  name: z.string().trim().min(1, "ใส่ชื่อรายการในบิล").max(80),
   amount: decimalAmountSchema,
-  assignedUserIds: z.array(z.string().uuid()).min(1, "Assign at least one member"),
+  assignedUserIds: z.array(z.string().uuid()).min(1, "เลือกคนหารอย่างน้อย 1 คน"),
 });
 
 export const itemizedDataSchema = z.object({
-  items: z.array(itemizedItemSchema).min(1, "Add at least one item").max(60),
+  items: z.array(itemizedItemSchema).min(1, "เพิ่มรายการในบิลอย่างน้อย 1 รายการ").max(60),
   serviceChargePct: percentageZeroToHundredSchema.default("0"),
   vatPct: percentageZeroToHundredSchema.default("0"),
 });
 
 export const updateProfileSchema = z.object({
-  name: z.string().trim().min(1, "Name is required").max(80).optional(),
+  name: z.string().trim().min(1, "กรุณาใส่ชื่อ").max(80).optional(),
   defaultCurrency: currencyCodeSchema.optional(),
 });
 
 export const createGroupSchema = z.object({
-  name: z.string().trim().min(1, "Group name is required").max(80),
+  name: z.string().trim().min(1, "กรุณาใส่ชื่อกลุ่ม").max(80),
   type: z.enum(["couple", "group"]).default("group"),
   defaultCurrency: currencyCodeSchema.default("THB"),
 });
@@ -105,7 +105,7 @@ export const expenseParticipantSchema = z.object({
 export const createExpenseSchema = z
   .object({
     groupId: z.string().uuid(),
-    description: z.string().trim().min(1, "Description is required").max(120),
+    description: z.string().trim().min(1, "กรุณาใส่ชื่อรายการ").max(120),
     originalAmount: decimalAmountSchema,
     originalCurrency: currencyCodeSchema,
     exchangeRate: decimalRateSchema.optional(),
@@ -119,12 +119,12 @@ export const createExpenseSchema = z
   })
   .refine(
     (data) => data.splitType !== "itemized" || Boolean(data.itemizedData?.items.length),
-    { message: "Itemized bill requires at least one line item" }
+    { message: "เพิ่มรายการในบิลอย่างน้อย 1 รายการ" }
   );
 
 export const updateExpenseSchema = z
   .object({
-    description: z.string().trim().min(1, "Description is required").max(120),
+    description: z.string().trim().min(1, "กรุณาใส่ชื่อรายการ").max(120),
     originalAmount: decimalAmountSchema,
     originalCurrency: currencyCodeSchema,
     exchangeRate: decimalRateSchema.optional(),
@@ -138,7 +138,7 @@ export const updateExpenseSchema = z
   })
   .refine(
     (data) => data.splitType !== "itemized" || Boolean(data.itemizedData?.items.length),
-    { message: "Itemized bill requires at least one line item" }
+    { message: "เพิ่มรายการในบิลอย่างน้อย 1 รายการ" }
   );
 
 export const createSettlementSchema = z
@@ -151,11 +151,11 @@ export const createSettlementSchema = z
     note: z.string().trim().max(300).optional().nullable(),
   })
   .refine((data) => data.fromUserId !== data.toUserId, {
-    message: "Payer and recipient must be different members",
+    message: "คนโอนกับคนรับต้องเป็นคนละคน",
   });
 
 export const createCommentSchema = z.object({
-  body: z.string().trim().min(1, "Comment cannot be empty").max(500),
+  body: z.string().trim().min(1, "กรุณาเขียนคอมเมนต์").max(500),
 });
 
 export const recurringFrequencySchema = z.enum([
@@ -167,7 +167,7 @@ export const recurringFrequencySchema = z.enum([
 
 export const createRecurringSchema = z.object({
   groupId: z.string().uuid(),
-  description: z.string().trim().min(1, "Description is required").max(120),
+  description: z.string().trim().min(1, "กรุณาใส่ชื่อรายการ").max(120),
   originalAmount: decimalAmountSchema,
   originalCurrency: currencyCodeSchema,
   paidBy: z.string().uuid(),

@@ -60,7 +60,7 @@ export async function notifyGroupMembers(params: {
 
     const payload = JSON.stringify({
       title: params.title,
-      body: `${actor?.name ?? "Someone"} ${params.action}`,
+      body: `${actor?.name ?? "มีคน"} ${params.action}`,
       url: params.url ?? "/",
     });
 

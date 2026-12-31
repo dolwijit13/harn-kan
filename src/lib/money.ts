@@ -12,7 +12,7 @@ export function decimalToCents(input: string | number): number {
   const raw = (typeof input === "number" ? input.toFixed(6) : input).trim();
   const match = DECIMAL_PATTERN.exec(raw);
   if (!match) {
-    throw new Error(`Invalid decimal value: "${raw}"`);
+    throw new Error(`"${raw}" ไม่ใช่ตัวเลขที่ใช้ได้`);
   }
 
   const sign = match[1] === "-" ? -1n : 1n;
@@ -33,7 +33,7 @@ export function decimalToScaled(input: string | number, decimals: number): bigin
   const raw = (typeof input === "number" ? input.toFixed(decimals + 1) : input).trim();
   const match = DECIMAL_PATTERN.exec(raw);
   if (!match) {
-    throw new Error(`Invalid decimal value: "${raw}"`);
+    throw new Error(`"${raw}" ไม่ใช่ตัวเลขที่ใช้ได้`);
   }
   const sign = match[1] === "-" ? -1n : 1n;
   const whole = BigInt(match[2]);
@@ -67,7 +67,7 @@ export function convertToBaseCents(originalCents: number, exchangeRate: string |
   const orig = BigInt(Math.round(originalCents));
   const rateScaled = decimalToScaled(exchangeRate, 6);
   if (rateScaled <= 0n) {
-    throw new Error("Exchange rate must be greater than zero.");
+    throw new Error("เรตต้องมากกว่า 0");
   }
   const product = orig * rateScaled;
   const half = SCALE_6 / 2n;
@@ -86,7 +86,7 @@ function distributeProportionally(
 ): Map<string, number> {
   const totalWeight = entries.reduce((sum, e) => sum + e.weight, 0n);
   if (totalWeight <= 0n) {
-    throw new Error("Total split weight must be greater than zero.");
+    throw new Error("ส่วนที่หารต้องมากกว่า 0");
   }
 
   const totalBig = BigInt(totalCents);
@@ -141,15 +141,15 @@ export function calculateSplits(params: {
   const { baseAmountCents, splitType, participants, paidByUserId } = params;
 
   if (baseAmountCents <= 0) {
-    throw new Error("Expense amount must be greater than zero.");
+    throw new Error("จำนวนเงินต้องมากกว่า 0");
   }
   if (participants.length === 0) {
-    throw new Error("At least one split participant is required.");
+    throw new Error("เลือกคนที่หารอย่างน้อย 1 คน");
   }
 
   const uniqueIds = new Set(participants.map((p) => p.userId));
   if (uniqueIds.size !== participants.length) {
-    throw new Error("Duplicate participants are not allowed.");
+    throw new Error("มีชื่อซ้ำในคนที่หาร");
   }
 
   // Deterministic ordering: payer first (for predictable remainder cent allocation), then userId asc.
@@ -178,7 +178,7 @@ export function calculateSplits(params: {
     const rows = sorted.map((p) => {
       const cents = decimalToCents(p.value ?? "0");
       if (cents < 0) {
-        throw new Error("Exact split amounts cannot be negative.");
+        throw new Error("ยอดของแต่ละคนติดลบไม่ได้");
       }
       sumCents += cents;
       return { userId: p.userId, owedCents: cents };
@@ -186,7 +186,7 @@ export function calculateSplits(params: {
 
     if (sumCents !== baseAmountCents) {
       throw new Error(
-        `Exact split amounts (${centsToDecimal(sumCents)}) must equal total (${centsToDecimal(baseAmountCents)}).`
+        `ยอดของแต่ละคนรวมได้ ${centsToDecimal(sumCents)} แต่ยอดทั้งหมดคือ ${centsToDecimal(baseAmountCents)}`
       );
     }
 
@@ -202,7 +202,7 @@ export function calculateSplits(params: {
     const weights = sorted.map((p) => {
       const pctScaled = decimalToScaled(p.value ?? "0", 4);
       if (pctScaled < 0n) {
-        throw new Error("Percentage values cannot be negative.");
+        throw new Error("เปอร์เซ็นต์ติดลบไม่ได้");
       }
       return { userId: p.userId, weight: pctScaled, raw: p.value ?? "0" };
     });
@@ -210,7 +210,7 @@ export function calculateSplits(params: {
     const totalPct = weights.reduce((sum, w) => sum + w.weight, 0n);
     const hundredPct = 100n * SCALE_4;
     if (totalPct !== hundredPct) {
-      throw new Error("Split percentages must add up to exactly 100%.");
+      throw new Error("เปอร์เซ็นต์ต้องรวมกันได้ 100%");
     }
 
     const allocated = distributeProportionally(baseAmountCents, weights, paidByUserId);
@@ -230,7 +230,7 @@ export function calculateSplits(params: {
     const weights = sorted.map((p) => {
       const shareScaled = decimalToScaled(p.value ?? "0", 4);
       if (shareScaled <= 0n) {
-        throw new Error("Shares must be greater than zero.");
+        throw new Error("สัดส่วนต้องมากกว่า 0");
       }
       return { userId: p.userId, weight: shareScaled };
     });
@@ -296,16 +296,16 @@ export function calculateItemizedSplits(params: {
   const { items, serviceChargePct, vatPct, exchangeRate, paidByUserId } = params;
 
   if (items.length === 0) {
-    throw new Error("Add at least one bill item.");
+    throw new Error("เพิ่มรายการในบิลอย่างน้อย 1 รายการ");
   }
 
   const scScaled = decimalToScaled(serviceChargePct || "0", 4);
   const vatScaled = decimalToScaled(vatPct || "0", 4);
   if (scScaled < 0n || scScaled > 100n * SCALE_4) {
-    throw new Error("Service charge % must be between 0 and 100.");
+    throw new Error("เซอร์วิสชาร์จต้องอยู่ระหว่าง 0 ถึง 100%");
   }
   if (vatScaled < 0n || vatScaled > 100n * SCALE_4) {
-    throw new Error("VAT % must be between 0 and 100.");
+    throw new Error("VAT ต้องอยู่ระหว่าง 0 ถึง 100%");
   }
 
   const userSubtotalCents = new Map<string, number>();
@@ -314,11 +314,11 @@ export function calculateItemizedSplits(params: {
   for (const item of items) {
     const amountCents = decimalToCents(item.amount);
     if (amountCents <= 0) {
-      throw new Error(`Item "${item.name || "Untitled"}" must have an amount greater than zero.`);
+      throw new Error(`ใส่ราคา "${item.name || "ไม่มีชื่อ"}" ให้มากกว่า 0`);
     }
     const uniqueUsers = Array.from(new Set(item.assignedUserIds));
     if (uniqueUsers.length === 0) {
-      throw new Error(`Assign at least one member to "${item.name || "Untitled"}".`);
+      throw new Error(`เลือกคนหาร "${item.name || "ไม่มีชื่อ"}" อย่างน้อย 1 คน`);
     }
 
     subtotalOriginalCents += amountCents;
@@ -472,43 +472,4 @@ export function calculateMemberNetBalances(
   }
 
   return net;
-}
-
-/**
- * Compute pairwise balances from currentUser's perspective.
- * Positive value for partnerId => partner owes currentUser.
- * Negative value for partnerId => currentUser owes partner.
- */
-export function calculatePairwiseBalances(
-  expenses: BalanceExpenseInput[],
-  settlements: BalanceSettlementInput[],
-  currentUserId: string
-): Record<string, number> {
-  const pair: Record<string, number> = {};
-
-  for (const expense of expenses) {
-    if (expense.deletedAt !== null) continue;
-    for (const split of expense.splits) {
-      if (split.userId === expense.paidBy) continue;
-      const cents = decimalToCents(split.owedAmountBase);
-      if (expense.paidBy === currentUserId) {
-        pair[split.userId] = (pair[split.userId] ?? 0) + cents;
-      } else if (split.userId === currentUserId) {
-        pair[expense.paidBy] = (pair[expense.paidBy] ?? 0) - cents;
-      }
-    }
-  }
-
-  for (const s of settlements) {
-    const cents = decimalToCents(s.amountBase);
-    if (s.fromUserId === currentUserId) {
-      // I paid partner back -> my debt shrinks (+cents toward partner).
-      pair[s.toUserId] = (pair[s.toUserId] ?? 0) + cents;
-    } else if (s.toUserId === currentUserId) {
-      // Partner paid me back -> what partner owes me shrinks (-cents).
-      pair[s.fromUserId] = (pair[s.fromUserId] ?? 0) - cents;
-    }
-  }
-
-  return pair;
 }

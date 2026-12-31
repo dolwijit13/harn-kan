@@ -1,165 +1,106 @@
-"use client";
-
-import {
-  Bar,
-  BarChart,
-  CartesianGrid,
-  Cell,
-  Pie,
-  PieChart,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
-} from "recharts";
+import { CategoryIcon } from "./category-icon";
 import { formatMoneyFromDecimal } from "@/lib/currencies";
 import type { CategoryBreakdownItem, MonthlyTrendItem } from "@/lib/analytics";
 
-export function CategoryDonutChart({
+export type AnalyticsScope = "household" | "mine";
+
+const COMPACT_NUMBER = new Intl.NumberFormat("en-US", {
+  notation: "compact",
+  maximumFractionDigits: 1,
+});
+
+export function CategoryList({
   data,
   currency,
   scope,
 }: {
   data: CategoryBreakdownItem[];
   currency: string;
-  scope: "household" | "mine";
+  scope: AnalyticsScope;
 }) {
-  const chartData = data
+  const rows = data
     .map((item) => ({
-      ...item,
-      value: Number(scope === "mine" ? item.myShareAmount : item.totalAmount),
-      displayAmount: scope === "mine" ? item.myShareAmount : item.totalAmount,
-      displayPct: scope === "mine" ? item.mySharePercentage : item.percentage,
+      id: item.categoryId,
+      name: item.nameTh,
+      icon: item.icon,
+      amount: scope === "mine" ? item.myShareAmount : item.totalAmount,
+      percentage: scope === "mine" ? item.mySharePercentage : item.percentage,
     }))
-    .filter((d) => d.value > 0);
+    .filter((row) => Number(row.amount) > 0)
+    .sort((a, b) => Number(b.amount) - Number(a.amount));
 
-  if (chartData.length === 0) {
+  if (rows.length === 0) {
     return (
-      <div className="flex h-48 items-center justify-center text-sm text-ink-muted">
-        No spending recorded in this month yet.
-      </div>
+      <p className="rounded-xl bg-surface p-6 text-center text-[15px] text-ink-muted">
+        เดือนนี้ยังไม่มีรายการ
+      </p>
     );
   }
 
   return (
-    <div className="grid gap-6 sm:grid-cols-[220px_1fr] sm:items-center">
-      <div className="h-52 w-full">
-        <ResponsiveContainer width="100%" height="100%">
-          <PieChart>
-            <Pie
-              data={chartData}
-              dataKey="value"
-              nameKey="nameTh"
-              cx="50%"
-              cy="50%"
-              innerRadius={56}
-              outerRadius={84}
-              paddingAngle={2}
-              stroke="none"
-            >
-              {chartData.map((entry) => (
-                <Cell key={entry.categoryId} fill={entry.color} />
-              ))}
-            </Pie>
-            <Tooltip
-              formatter={(value: number) =>
-                formatMoneyFromDecimal(value.toFixed(2), currency)
-              }
-              contentStyle={{
-                borderRadius: "12px",
-                border: "1px solid var(--border-line)",
-                backgroundColor: "var(--bg-surface)",
-                color: "var(--text-ink)",
-                fontSize: "12px",
-              }}
-            />
-          </PieChart>
-        </ResponsiveContainer>
-      </div>
-
-      <ul className="space-y-2.5">
-        {chartData.map((item) => (
-          <li key={item.categoryId} className="flex items-center justify-between gap-3">
-            <div className="flex min-w-0 items-center gap-2.5">
-              <span
-                className="h-3 w-3 shrink-0 rounded-full"
-                style={{ backgroundColor: item.color }}
-              />
-              <span className="truncate text-sm text-ink">{item.nameTh}</span>
-              <span className="text-xs text-ink-muted tabular-nums">
-                {item.displayPct.toFixed(1)}%
-              </span>
-            </div>
-            <span className="shrink-0 text-sm font-semibold tabular-nums text-ink">
-              {formatMoneyFromDecimal(item.displayAmount, currency)}
-            </span>
-          </li>
-        ))}
-      </ul>
-    </div>
+    <ul className="hk-list">
+      {rows.map((row) => (
+        <li key={row.id}>
+          <CategoryIcon name={row.icon} className="h-5 w-5 shrink-0 text-ink-muted" />
+          <span className="min-w-0 flex-1 truncate">{row.name}</span>
+          <span className="text-[13px] tabular-nums text-ink-muted">
+            {row.percentage.toFixed(0)}%
+          </span>
+          <span className="min-w-20 text-right font-semibold tabular-nums">
+            {formatMoneyFromDecimal(row.amount, currency)}
+          </span>
+        </li>
+      ))}
+    </ul>
   );
 }
 
-export function MonthlyTrendBarChart({
+export function MonthlyTrend({
   data,
   currency,
+  scope,
 }: {
   data: MonthlyTrendItem[];
   currency: string;
+  scope: AnalyticsScope;
 }) {
-  const chartData = data.map((d) => ({
-    month: d.month,
-    label: d.label,
-    total: Number(d.totalAmount),
-    mine: Number(d.myShareAmount),
+  const bars = data.map((item) => ({
+    month: item.month,
+    label: item.label,
+    amount: scope === "mine" ? item.myShareAmount : item.totalAmount,
   }));
+  if (bars.every((bar) => Number(bar.amount) === 0)) {
+    return (
+      <p className="rounded-xl bg-surface p-6 text-center text-[15px] text-ink-muted">
+        ช่วงนี้ยังไม่มีรายการ
+      </p>
+    );
+  }
+  const max = Math.max(...bars.map((bar) => Number(bar.amount)), 1);
 
   return (
-    <div className="h-64 w-full">
-      <ResponsiveContainer width="100%" height="100%">
-        <BarChart data={chartData} margin={{ top: 8, right: 8, left: -12, bottom: 0 }}>
-          <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="var(--border-line)" />
-          <XAxis
-            dataKey="label"
-            axisLine={false}
-            tickLine={false}
-            tick={{ fill: "var(--text-muted)", fontSize: 12 }}
-          />
-          <YAxis
-            axisLine={false}
-            tickLine={false}
-            tick={{ fill: "var(--text-muted)", fontSize: 11 }}
-            tickFormatter={(v: number) => (v >= 1000 ? `${(v / 1000).toFixed(0)}k` : String(v))}
-          />
-          <Tooltip
-            formatter={(value: number, name: string) => [
-              formatMoneyFromDecimal(value.toFixed(2), currency),
-              name === "total" ? "Total Household" : "My Share",
-            ]}
-            contentStyle={{
-              borderRadius: "12px",
-              border: "1px solid var(--border-line)",
-              backgroundColor: "var(--bg-surface)",
-              color: "var(--text-ink)",
-              fontSize: "12px",
-            }}
-          />
-          <Bar
-            dataKey="total"
-            name="total"
-            fill="#0F766E"
-            radius={[6, 6, 0, 0]}
-            maxBarSize={32}
-          />
-          <Bar
-            dataKey="mine"
-            name="mine"
-            fill="#9C6644"
-            radius={[6, 6, 0, 0]}
-            maxBarSize={32}
-          />
-        </BarChart>
-      </ResponsiveContainer>
-    </div>
+    <ol className="flex gap-1.5 rounded-xl bg-surface p-3.5 sm:gap-3">
+      {bars.map((bar, index) => (
+        <li key={bar.month} className="min-w-0 flex-1 text-center">
+          <div className="flex h-32 flex-col justify-end" aria-hidden="true">
+            <span className="whitespace-nowrap text-[11px] tabular-nums text-ink-muted">
+              {(bars.length <= 6 || Number(bar.amount) === max) && Number(bar.amount) > 0
+                ? COMPACT_NUMBER.format(Number(bar.amount))
+                : ""}
+            </span>
+            <div
+              className={`mt-1 rounded-t ${index === bars.length - 1 ? "bg-brand" : "bg-brand opacity-25"}`}
+              style={{ height: `${(Number(bar.amount) / max) * 80}%` }}
+            />
+          </div>
+          <span className="mt-1.5 block text-xs text-ink-muted" aria-hidden="true">
+            {bar.label}
+          </span>
+          <span className="sr-only">
+            {bar.label} {formatMoneyFromDecimal(bar.amount, currency)}
+          </span>
+        </li>
+      ))}
+    </ol>
   );
 }
