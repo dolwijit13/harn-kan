@@ -210,7 +210,7 @@ export async function getGroupDetailForUser(
     .limit(1);
 
   if (!groupRow) {
-    throw new HttpError(403, "คุณไม่ได้อยู่ในกลุ่มนี้");
+    throw new HttpError(403, "คุณไม่ได้อยู่ในกลุ่มนี้", "You aren't in this group");
   }
 
   const [memberRows, expenseWithSplitsRows, groupSettlements, categoryRows] = await Promise.all([
@@ -441,7 +441,7 @@ export async function getGroupAnalyticsForUser(params: {
     .limit(1);
 
   if (!groupRow) {
-    throw new HttpError(403, "คุณไม่ได้อยู่ในกลุ่มนี้");
+    throw new HttpError(403, "คุณไม่ได้อยู่ในกลุ่มนี้", "You aren't in this group");
   }
 
   const earliestMonth = shiftMonth(month, -(trendMonths - 1));

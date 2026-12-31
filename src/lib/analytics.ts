@@ -1,5 +1,5 @@
 import { decimalToCents, centsToDecimal } from "./money";
-import { shiftMonth, formatShortMonthLabel } from "./utils";
+import { shiftMonth } from "./utils";
 
 export interface AnalyticsExpenseInput {
   expenseDate: string; // YYYY-MM-DD
@@ -34,7 +34,6 @@ export interface CategoryBreakdownItem {
 
 export interface MonthlyTrendItem {
   month: string;
-  label: string;
   totalCents: number;
   totalAmount: string;
   myShareCents: number;
@@ -174,7 +173,6 @@ export function computeMonthlyAnalytics(params: {
     const bucket = trendMap.get(k) ?? { totalCents: 0, myShareCents: 0 };
     return {
       month: k,
-      label: formatShortMonthLabel(k),
       totalCents: bucket.totalCents,
       totalAmount: centsToDecimal(bucket.totalCents),
       myShareCents: bucket.myShareCents,

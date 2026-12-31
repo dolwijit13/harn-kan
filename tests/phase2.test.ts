@@ -24,7 +24,7 @@ describe("Phase 2 & 3 helpers", () => {
   it("escapes CSV cells and neutralizes formula injection", () => {
     expect(escapeCsvCell("=SUM(A1:A2)")).toBe("'=SUM(A1:A2)");
     expect(escapeCsvCell("+cmd|' /C calc'!A0")).toBe("'+cmd|' /C calc'!A0");
-    expect(escapeCsvCell("Lunch, \"Sukhumvit\"")).toBe('"Lunch, ""Sukhumvit"""');
+    expect(escapeCsvCell('Lunch, "Sukhumvit"')).toBe('"Lunch, ""Sukhumvit"""');
 
     const mockExpense: ExpenseDTO = {
       id: "exp-1",
@@ -63,7 +63,8 @@ describe("Phase 2 & 3 helpers", () => {
 
   it("validates receipt uploads strictly by magic bytes and file size", () => {
     const validPng = Buffer.from([
-      0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d, 0x49, 0x48, 0x44, 0x52,
+      0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d, 0x49, 0x48, 0x44,
+      0x52,
     ]);
     const resPng = validateReceiptUpload({
       buffer: validPng,
@@ -80,15 +81,17 @@ describe("Phase 2 & 3 helpers", () => {
       "image/jpeg"
     );
 
-    const spoofedSvg = Buffer.from("<svg xmlns='http://www.w3.org/2000/svg'><script>alert(1)</script></svg>");
+    const spoofedSvg = Buffer.from(
+      "<svg xmlns='http://www.w3.org/2000/svg'><script>alert(1)</script></svg>"
+    );
     expect(() =>
       validateReceiptUpload({ buffer: spoofedSvg, originalName: "receipt.png" })
-    ).toThrow(/JPEG, PNG หรือ WebP/);
+    ).toThrow(/JPEG, PNG or WebP/);
 
     const oversized = Buffer.alloc(2 * 1024 * 1024 + 1, 0);
     validPng.copy(oversized, 0);
-    expect(() =>
-      validateReceiptUpload({ buffer: oversized, originalName: "big.png" })
-    ).toThrow(/เล็กกว่า 2 MB/);
+    expect(() => validateReceiptUpload({ buffer: oversized, originalName: "big.png" })).toThrow(
+      /under 2 MB/
+    );
   });
 });

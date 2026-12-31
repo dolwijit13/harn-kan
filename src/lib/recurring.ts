@@ -151,13 +151,17 @@ export async function processDueRecurringExpenses(options?: {
         continue;
       }
 
+      const amount = formatMoneyFromDecimal(centsToDecimal(baseCents), baseCurrency);
       await logActivity({
         groupId: rec.groupId,
         actorId: options?.actorId ?? rec.createdBy,
         action: "recurring_ran",
         entityType: "expense",
         entityId: created.id,
-        summary: `บันทึกบิลประจำ "${rec.description}" (${formatMoneyFromDecimal(centsToDecimal(baseCents), baseCurrency)})`,
+        summary: {
+          th: `บันทึกบิลประจำ "${rec.description}" (${amount})`,
+          en: `recorded the recurring bill "${rec.description}" (${amount})`,
+        },
       });
 
       createdCount += 1;

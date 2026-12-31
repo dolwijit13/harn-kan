@@ -3,21 +3,33 @@
 import { useState } from "react";
 import { ModalShell } from "./modal-shell";
 import { useWorkspace } from "./workspace-provider";
+import { useLanguage } from "./language-provider";
 import { getCurrencyInfo } from "@/lib/currencies";
+import { errorText } from "@/lib/i18n";
 import { centsToDecimal, decimalToCents } from "@/lib/money";
 import type { GroupDetailDTO, MeDTO } from "@/lib/types";
 
 export function SettleUpDialog() {
+  const { t } = useLanguage();
   const { me, activeGroup, settleSheetOpen, closeSettleSheet } = useWorkspace();
 
   return (
-    <ModalShell open={settleSheetOpen} onClose={closeSettleSheet} title="บันทึกการโอน">
+    <ModalShell
+      open={settleSheetOpen}
+      onClose={closeSettleSheet}
+      title={t("บันทึกการโอน", "Record a transfer")}
+    >
       {!me || !activeGroup ? (
         <div className="h-64 animate-pulse rounded-xl bg-surface-muted" />
       ) : activeGroup.members.length > 1 ? (
         <SettleUpForm key={activeGroup.id} me={me} activeGroup={activeGroup} />
       ) : (
-        <p className="pb-4 text-[15px] text-ink-muted">ชวนเพื่อนเข้ากลุ่มก่อน แล้วค่อยบันทึกการโอน</p>
+        <p className="pb-4 text-[15px] text-ink-muted">
+          {t(
+            "ชวนเพื่อนเข้ากลุ่มก่อน แล้วค่อยบันทึกการโอน",
+            "Invite someone to the group first, then record a transfer"
+          )}
+        </p>
       )}
     </ModalShell>
   );
@@ -40,6 +52,7 @@ function getSuggestedTransfer(activeGroup: GroupDetailDTO, meId: string) {
 }
 
 function SettleUpForm({ me, activeGroup }: { me: MeDTO; activeGroup: GroupDetailDTO }) {
+  const { language, t } = useLanguage();
   const { settlePrefill, closeSettleSheet, invalidateWorkspace } = useWorkspace();
   const members = activeGroup.members;
   const baseCurrency = activeGroup.defaultCurrency;
@@ -68,11 +81,11 @@ function SettleUpForm({ me, activeGroup }: { me: MeDTO; activeGroup: GroupDetail
     setError(null);
 
     if (fromUserId === toUserId) {
-      setError("คนโอนกับคนรับต้องเป็นคนละคน");
+      setError(t("คนโอนกับคนรับต้องเป็นคนละคน", "The payer and the receiver must be different people"));
       return;
     }
     if (!amount || Number(amount) <= 0) {
-      setError("กรุณาใส่จำนวนเงิน");
+      setError(t("กรุณาใส่จำนวนเงิน", "Enter an amount"));
       return;
     }
 
@@ -92,13 +105,13 @@ function SettleUpForm({ me, activeGroup }: { me: MeDTO; activeGroup: GroupDetail
 
       if (!res.ok) {
         const body = (await res.json().catch(() => ({}))) as { error?: string };
-        throw new Error(body.error ?? "บันทึกการโอนไม่สำเร็จ");
+        throw new Error(body.error ?? t("บันทึกการโอนไม่สำเร็จ", "Couldn't record the transfer"));
       }
 
       await invalidateWorkspace();
       closeSettleSheet();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "บันทึกการโอนไม่สำเร็จ");
+      setError(errorText(err, language));
     } finally {
       setSubmitting(false);
     }
@@ -109,7 +122,7 @@ function SettleUpForm({ me, activeGroup }: { me: MeDTO; activeGroup: GroupDetail
       <div className="grid grid-cols-2 gap-3">
         <div>
           <label htmlFor="settle-from" className="hk-label">
-            คนโอน
+            {t("คนโอน", "From")}
           </label>
           <select
             id="settle-from"
@@ -119,14 +132,14 @@ function SettleUpForm({ me, activeGroup }: { me: MeDTO; activeGroup: GroupDetail
           >
             {members.map((m) => (
               <option key={m.id} value={m.id}>
-                {m.id === me.id ? "คุณ" : (m.name ?? m.email)}
+                {m.id === me.id ? t("คุณ", "You") : (m.name ?? m.email)}
               </option>
             ))}
           </select>
         </div>
         <div>
           <label htmlFor="settle-to" className="hk-label">
-            คนรับ
+            {t("คนรับ", "To")}
           </label>
           <select
             id="settle-to"
@@ -136,7 +149,7 @@ function SettleUpForm({ me, activeGroup }: { me: MeDTO; activeGroup: GroupDetail
           >
             {members.map((m) => (
               <option key={m.id} value={m.id}>
-                {m.id === me.id ? "คุณ" : (m.name ?? m.email)}
+                {m.id === me.id ? t("คุณ", "You") : (m.name ?? m.email)}
               </option>
             ))}
           </select>
@@ -145,7 +158,7 @@ function SettleUpForm({ me, activeGroup }: { me: MeDTO; activeGroup: GroupDetail
 
       <div>
         <label htmlFor="settle-amount" className="hk-label">
-          จำนวนเงิน ({currencySymbol})
+          {t("จำนวนเงิน", "Amount")} ({currencySymbol})
         </label>
         <input
           id="settle-amount"
@@ -163,12 +176,12 @@ function SettleUpForm({ me, activeGroup }: { me: MeDTO; activeGroup: GroupDetail
 
       <div>
         <label htmlFor="settle-note" className="hk-label">
-          โน้ต (ไม่ใส่ก็ได้)
+          {t("โน้ต (ไม่ใส่ก็ได้)", "Note (optional)")}
         </label>
         <input
           id="settle-note"
           type="text"
-          placeholder="เช่น พร้อมเพย์"
+          placeholder={t("เช่น พร้อมเพย์", "PromptPay...")}
           value={note}
           onChange={(e) => setNote(e.target.value)}
           maxLength={300}
@@ -183,7 +196,7 @@ function SettleUpForm({ me, activeGroup }: { me: MeDTO; activeGroup: GroupDetail
       )}
 
       <button type="submit" disabled={submitting} className="hk-btn hk-btn-primary w-full">
-        {submitting ? "กำลังบันทึก..." : "บันทึก"}
+        {submitting ? t("กำลังบันทึก...", "Saving...") : t("บันทึก", "Save")}
       </button>
     </form>
   );

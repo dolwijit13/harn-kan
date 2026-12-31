@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { ChevronLeft, X } from "lucide-react";
+import { useLanguage } from "./language-provider";
 
 export function ModalShell({
   open,
@@ -19,6 +20,7 @@ export function ModalShell({
   children: React.ReactNode;
   wide?: boolean;
 }) {
+  const { t } = useLanguage();
   const [rendered, setRendered] = useState(open);
   const [closing, setClosing] = useState(false);
 
@@ -77,7 +79,7 @@ export function ModalShell({
               type="button"
               onClick={onBack}
               className="-ml-3 rounded-full p-3 text-ink-muted hover:bg-surface-muted hover:text-ink transition-colors"
-              aria-label="ย้อนกลับ"
+              aria-label={t("ย้อนกลับ", "Back")}
             >
               <ChevronLeft className="h-5 w-5" />
             </button>
@@ -90,7 +92,7 @@ export function ModalShell({
               type="button"
               onClick={onClose}
               className="-mr-3 shrink-0 rounded-full p-3 text-ink-muted hover:bg-surface-muted hover:text-ink transition-colors"
-              aria-label="ปิด"
+              aria-label={t("ปิด", "Close")}
             >
               <X className="h-5 w-5" />
             </button>

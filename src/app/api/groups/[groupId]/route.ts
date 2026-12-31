@@ -17,10 +17,7 @@ import {
 
 const uuidParamSchema = z.string().uuid("Invalid group ID");
 
-export async function GET(
-  _request: Request,
-  context: { params: Promise<{ groupId: string }> }
-) {
+export async function GET(_request: Request, context: { params: Promise<{ groupId: string }> }) {
   try {
     const user = await requireUser();
     enforceRateLimit(`group:get:${user.id}`, 120, 60_000);
@@ -35,10 +32,7 @@ export async function GET(
   }
 }
 
-export async function PATCH(
-  request: Request,
-  context: { params: Promise<{ groupId: string }> }
-) {
+export async function PATCH(request: Request, context: { params: Promise<{ groupId: string }> }) {
   try {
     verifySameOrigin(request);
     const user = await requireUser();
@@ -57,7 +51,7 @@ export async function PATCH(
 
     const db = getDb();
     if (Object.keys(updates).length === 0) {
-      throw new HttpError(400, "ไม่มีอะไรให้แก้ไข");
+      throw new HttpError(400, "ไม่มีอะไรให้แก้ไข", "There is nothing to change");
     }
 
     if (updates.defaultCurrency !== undefined) {
@@ -89,24 +83,21 @@ export async function PATCH(
       ) {
         throw new HttpError(
           409,
-          "เปลี่ยนสกุลเงินไม่ได้ เพราะกลุ่มนี้มีรายการ การโอน หรือบิลประจำแล้ว"
+          "เปลี่ยนสกุลเงินไม่ได้ เพราะกลุ่มนี้มีรายการ การโอน หรือบิลประจำแล้ว",
+          "Can't change the currency, because this group already has expenses, transfers or recurring bills"
         );
       }
     }
 
-    const [updated] = await db
-      .update(groups)
-      .set(updates)
-      .where(eq(groups.id, groupId))
-      .returning({
-        id: groups.id,
-        name: groups.name,
-        type: groups.type,
-        defaultCurrency: groups.defaultCurrency,
-        inviteCode: groups.inviteCode,
-      });
+    const [updated] = await db.update(groups).set(updates).where(eq(groups.id, groupId)).returning({
+      id: groups.id,
+      name: groups.name,
+      type: groups.type,
+      defaultCurrency: groups.defaultCurrency,
+      inviteCode: groups.inviteCode,
+    });
 
-    if (!updated) throw new HttpError(404, "ไม่พบกลุ่มนี้");
+    if (!updated) throw new HttpError(404, "ไม่พบกลุ่มนี้", "This group doesn't exist");
 
     void logActivity({
       groupId,
@@ -114,7 +105,10 @@ export async function PATCH(
       action: "group_updated",
       entityType: "group",
       entityId: groupId,
-      summary: `แก้ไขการตั้งค่ากลุ่ม (${updated.name}, ${updated.defaultCurrency})`,
+      summary: {
+        th: `แก้ไขการตั้งค่ากลุ่ม (${updated.name}, ${updated.defaultCurrency})`,
+        en: `changed the group settings (${updated.name}, ${updated.defaultCurrency})`,
+      },
     });
 
     return jsonNoStore(updated);
@@ -123,10 +117,7 @@ export async function PATCH(
   }
 }
 
-export async function DELETE(
-  request: Request,
-  context: { params: Promise<{ groupId: string }> }
-) {
+export async function DELETE(request: Request, context: { params: Promise<{ groupId: string }> }) {
   try {
     verifySameOrigin(request);
     const user = await requireUser();
@@ -143,7 +134,11 @@ export async function DELETE(
       .where(eq(groupMembers.groupId, groupId));
 
     if (role !== "owner" && members.length > 1) {
-      throw new HttpError(403, "เจ้าของกลุ่มเท่านั้นที่ลบกลุ่มได้");
+      throw new HttpError(
+        403,
+        "เจ้าของกลุ่มเท่านั้นที่ลบกลุ่มได้",
+        "Only the group owner can delete the group"
+      );
     }
 
     const deleted = await db
@@ -152,7 +147,7 @@ export async function DELETE(
       .returning({ id: groups.id });
 
     if (deleted.length === 0) {
-      throw new HttpError(404, "ไม่พบกลุ่มนี้");
+      throw new HttpError(404, "ไม่พบกลุ่มนี้", "This group doesn't exist");
     }
 
     return jsonNoStore({ id: groupId, deleted: true });

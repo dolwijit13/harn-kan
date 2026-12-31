@@ -1,6 +1,6 @@
 # หารกัน (Harn Kan)
 
-The name is Thai for _split it together_. หารกัน is a web app for splitting expenses with a partner or a group of friends. It works on a phone, installs to the home screen, and has a Thai interface.
+The name is Thai for _split it together_. หารกัน is a web app for splitting expenses with a partner or a group of friends. It works on a phone, installs to the home screen, and has a Thai and an English interface.
 
 ## Features
 

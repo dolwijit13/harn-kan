@@ -4,26 +4,31 @@ import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Pause, Play, Trash2 } from "lucide-react";
 import { useWorkspace } from "./workspace-provider";
+import { useLanguage } from "./language-provider";
 import { SUPPORTED_CURRENCIES, formatMoneyFromDecimal } from "@/lib/currencies";
+import { errorText, type LocalizedText } from "@/lib/i18n";
 import { centsToDecimal, decimalToCents } from "@/lib/money";
 import { formatDisplayDate, getTodayDateString } from "@/lib/utils";
 import type { RecurringExpenseDTO } from "@/lib/types";
 import type { RecurringFrequency } from "@/db/schema";
 
-const FREQUENCY_LABELS: Record<RecurringFrequency, string> = {
-  weekly: "ทุกสัปดาห์",
-  biweekly: "ทุก 2 สัปดาห์",
-  monthly: "ทุกเดือน",
-  yearly: "ทุกปี",
+const FREQUENCY_LABELS: Record<RecurringFrequency, LocalizedText> = {
+  weekly: { th: "ทุกสัปดาห์", en: "Weekly" },
+  biweekly: { th: "ทุก 2 สัปดาห์", en: "Every 2 weeks" },
+  monthly: { th: "ทุกเดือน", en: "Monthly" },
+  yearly: { th: "ทุกปี", en: "Yearly" },
 };
 
 export function RecurringPanel() {
+  const { language, t } = useLanguage();
   const { me, activeGroupId, activeGroup, invalidateWorkspace } = useWorkspace();
   const queryClient = useQueryClient();
 
   const [description, setDescription] = useState("");
   const [amount, setAmount] = useState("");
-  const [currency, setCurrency] = useState(me?.defaultCurrency ?? activeGroup?.defaultCurrency ?? "THB");
+  const [currency, setCurrency] = useState(
+    me?.defaultCurrency ?? activeGroup?.defaultCurrency ?? "THB"
+  );
   const [frequency, setFrequency] = useState<RecurringFrequency>("monthly");
   const [nextRunDate, setNextRunDate] = useState(getTodayDateString());
   const [categoryId, setCategoryId] = useState(activeGroup?.categories[0]?.id ?? "");
@@ -36,7 +41,7 @@ export function RecurringPanel() {
     queryKey: ["recurring", activeGroupId],
     queryFn: async () => {
       const res = await fetch(`/api/recurring?groupId=${activeGroupId}`, { cache: "no-store" });
-      if (!res.ok) throw new Error("โหลดบิลประจำไม่สำเร็จ");
+      if (!res.ok) throw new Error(t("โหลดบิลประจำไม่สำเร็จ", "Couldn't load the recurring bills"));
       return res.json() as Promise<{ recurring: RecurringExpenseDTO[] }>;
     },
     enabled: Boolean(activeGroupId),
@@ -68,7 +73,7 @@ export function RecurringPanel() {
       });
       if (!res.ok) {
         const body = (await res.json().catch(() => ({}))) as { error?: string };
-        throw new Error(body.error ?? "เพิ่มบิลไม่สำเร็จ");
+        throw new Error(body.error ?? t("เพิ่มบิลไม่สำเร็จ", "Couldn't add the bill"));
       }
       setDescription("");
       setAmount("");
@@ -76,9 +81,9 @@ export function RecurringPanel() {
         queryClient.invalidateQueries({ queryKey: ["recurring", activeGroupId] }),
         queryClient.invalidateQueries({ queryKey: ["activity", activeGroupId] }),
       ]);
-      setMessage("เพิ่มบิลแล้ว");
+      setMessage(t("เพิ่มบิลแล้ว", "Bill added"));
     } catch (err) {
-      setError(err instanceof Error ? err.message : "เพิ่มบิลไม่สำเร็จ");
+      setError(errorText(err, language));
     } finally {
       setSubmitting(false);
     }
@@ -113,7 +118,7 @@ export function RecurringPanel() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ groupId: activeGroupId }),
       });
-      if (!res.ok) throw new Error("บันทึกบิลไม่สำเร็จ");
+      if (!res.ok) throw new Error(t("บันทึกบิลไม่สำเร็จ", "Couldn't record the bills"));
       const data = (await res.json()) as { createdCount: number; skippedCount: number };
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ["recurring", activeGroupId] }),
@@ -122,11 +127,11 @@ export function RecurringPanel() {
       ]);
       setMessage(
         data.createdCount > 0
-          ? `บันทึกแล้ว ${data.createdCount} รายการ`
-          : "วันนี้ยังไม่มีบิลถึงกำหนด"
+          ? t(`บันทึกแล้ว ${data.createdCount} รายการ`, `Recorded: ${data.createdCount}`)
+          : t("วันนี้ยังไม่มีบิลถึงกำหนด", "No bills are due today")
       );
     } catch (err) {
-      setError(err instanceof Error ? err.message : "บันทึกบิลไม่สำเร็จ");
+      setError(errorText(err, language));
     } finally {
       setRunning(false);
     }
@@ -151,9 +156,14 @@ export function RecurringPanel() {
         <div className="h-32 animate-pulse rounded-xl bg-surface-muted" />
       ) : items.length === 0 ? (
         <div className="rounded-xl bg-surface p-6 text-center">
-          <p className="text-[15px] font-semibold text-ink">ยังไม่มีบิลประจำ</p>
+          <p className="text-[15px] font-semibold text-ink">
+            {t("ยังไม่มีบิลประจำ", "No recurring bills yet")}
+          </p>
           <p className="mt-1 text-sm text-ink-muted">
-            เพิ่มค่าเช่าหรือค่าเน็ตไว้ แอปจะบันทึกให้เองเมื่อถึงวัน
+            {t(
+              "เพิ่มค่าเช่าหรือค่าเน็ตไว้ แอปจะบันทึกให้เองเมื่อถึงวัน",
+              "Add rent or internet, and the app records it on the day it's due"
+            )}
           </p>
         </div>
       ) : (
@@ -166,8 +176,9 @@ export function RecurringPanel() {
                     {item.description}
                   </p>
                   <p className="text-[13px] text-ink-muted">
-                    {item.isActive ? "" : "หยุดไว้ "}
-                    {FREQUENCY_LABELS[item.frequency]} ถัดไป {formatDisplayDate(item.nextRunDate)}
+                    {item.isActive ? "" : t("หยุดไว้ ", "Paused. ")}
+                    {FREQUENCY_LABELS[item.frequency][language]} {t("ถัดไป", "· next")}{" "}
+                    {formatDisplayDate(item.nextRunDate, language)}
                   </p>
                 </div>
                 <span className="mx-1 shrink-0 font-semibold tabular-nums">
@@ -177,15 +188,19 @@ export function RecurringPanel() {
                   type="button"
                   onClick={() => void handleToggle(item)}
                   className="flex h-11 w-11 shrink-0 items-center justify-center text-ink-muted hover:text-ink"
-                  aria-label={`${item.isActive ? "หยุด" : "เริ่มต่อ"} ${item.description}`}
+                  aria-label={`${item.isActive ? t("หยุด", "Pause") : t("เริ่มต่อ", "Resume")} ${item.description}`}
                 >
-                  {item.isActive ? <Pause className="h-[18px] w-[18px]" /> : <Play className="h-[18px] w-[18px]" />}
+                  {item.isActive ? (
+                    <Pause className="h-[18px] w-[18px]" />
+                  ) : (
+                    <Play className="h-[18px] w-[18px]" />
+                  )}
                 </button>
                 <button
                   type="button"
                   onClick={() => void handleDelete(item)}
                   className="flex h-11 w-10 shrink-0 items-center justify-center text-ink-muted hover:text-owe"
-                  aria-label={`ลบ ${item.description}`}
+                  aria-label={t(`ลบ ${item.description}`, `Delete ${item.description}`)}
                 >
                   <Trash2 className="h-[18px] w-[18px]" />
                 </button>
@@ -198,22 +213,24 @@ export function RecurringPanel() {
             disabled={running}
             className="hk-btn w-full bg-surface text-brand"
           >
-            {running ? "กำลังบันทึก..." : "บันทึกบิลที่ถึงกำหนดตอนนี้"}
+            {running
+              ? t("กำลังบันทึก...", "Saving...")
+              : t("บันทึกบิลที่ถึงกำหนดตอนนี้", "Record bills due now")}
           </button>
         </div>
       )}
 
       <form onSubmit={handleCreate} className="space-y-2">
-        <h2 className="hk-heading">เพิ่มบิลประจำ</h2>
+        <h2 className="hk-heading">{t("เพิ่มบิลประจำ", "Add a recurring bill")}</h2>
         <div className="space-y-4 rounded-xl bg-surface p-4">
           <div>
             <label htmlFor="bill-name" className="hk-label">
-              ชื่อบิล
+              {t("ชื่อบิล", "Bill name")}
             </label>
             <input
               id="bill-name"
               type="text"
-              placeholder="เช่น ค่าเช่า, Netflix"
+              placeholder={t("เช่น ค่าเช่า, Netflix", "Rent, Netflix...")}
               value={description}
               onChange={(e) => setDescription(e.target.value)}
               maxLength={120}
@@ -225,7 +242,7 @@ export function RecurringPanel() {
           <div className="grid grid-cols-[104px_1fr] gap-3">
             <div>
               <label htmlFor="bill-currency" className="hk-label">
-                สกุลเงิน
+                {t("สกุลเงิน", "Currency")}
               </label>
               <select
                 id="bill-currency"
@@ -242,7 +259,7 @@ export function RecurringPanel() {
             </div>
             <div>
               <label htmlFor="bill-amount" className="hk-label">
-                จำนวนเงิน
+                {t("จำนวนเงิน", "Amount")}
               </label>
               <input
                 id="bill-amount"
@@ -262,7 +279,7 @@ export function RecurringPanel() {
           <div className="grid grid-cols-2 gap-3">
             <div>
               <label htmlFor="bill-frequency" className="hk-label">
-                ความถี่
+                {t("ความถี่", "Repeats")}
               </label>
               <select
                 id="bill-frequency"
@@ -272,14 +289,14 @@ export function RecurringPanel() {
               >
                 {(Object.keys(FREQUENCY_LABELS) as RecurringFrequency[]).map((f) => (
                   <option key={f} value={f}>
-                    {FREQUENCY_LABELS[f]}
+                    {FREQUENCY_LABELS[f][language]}
                   </option>
                 ))}
               </select>
             </div>
             <div>
               <label htmlFor="bill-category" className="hk-label">
-                หมวดหมู่
+                {t("หมวดหมู่", "Category")}
               </label>
               <select
                 id="bill-category"
@@ -289,7 +306,7 @@ export function RecurringPanel() {
               >
                 {(activeGroup?.categories ?? []).map((cat) => (
                   <option key={cat.id} value={cat.id}>
-                    {cat.nameTh}
+                    {t(cat.nameTh, cat.name)}
                   </option>
                 ))}
               </select>
@@ -298,7 +315,7 @@ export function RecurringPanel() {
 
           <div>
             <label htmlFor="bill-date" className="hk-label">
-              เริ่มวันที่
+              {t("เริ่มวันที่", "Start date")}
             </label>
             <input
               id="bill-date"
@@ -315,7 +332,7 @@ export function RecurringPanel() {
             disabled={submitting || !activeGroup}
             className="hk-btn hk-btn-primary w-full"
           >
-            {submitting ? "กำลังเพิ่ม..." : "เพิ่มบิล"}
+            {submitting ? t("กำลังเพิ่ม...", "Adding...") : t("เพิ่มบิล", "Add bill")}
           </button>
         </div>
       </form>

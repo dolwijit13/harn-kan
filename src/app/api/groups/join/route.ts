@@ -34,7 +34,7 @@ export async function POST(request: Request) {
       .limit(1);
 
     if (!group) {
-      throw new HttpError(404, "ลิงก์ชวนนี้ใช้ไม่ได้แล้ว");
+      throw new HttpError(404, "ลิงก์ชวนนี้ใช้ไม่ได้แล้ว", "This invite link no longer works");
     }
 
     await db
@@ -52,7 +52,7 @@ export async function POST(request: Request) {
       action: "member_joined",
       entityType: "group",
       entityId: group.id,
-      summary: `เข้ากลุ่ม "${group.name}"`,
+      summary: { th: `เข้ากลุ่ม "${group.name}"`, en: `joined "${group.name}"` },
     });
 
     return jsonNoStore({ group });

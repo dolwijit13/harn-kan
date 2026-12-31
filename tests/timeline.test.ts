@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
+import { PICK_TEXT } from "@/lib/i18n";
 import { buildTimeline, filterSettlements } from "@/lib/timeline";
 import type { ExpenseDTO, SettlementDTO } from "@/lib/types";
+
+const t = PICK_TEXT.th;
 
 function makeExpense(overrides: Partial<ExpenseDTO> & { id: string }): ExpenseDTO {
   return {
@@ -71,18 +74,14 @@ describe("timeline helpers", () => {
     });
 
     const full = buildTimeline({ expenses: [e1, e2], settlements: [s1, s2] });
-    expect(full.map((item) => (item.kind === "expense" ? item.expense.id : item.settlement.id))).toEqual([
-      "s2",
-      "e2",
-      "s1",
-      "e1",
-    ]);
+    expect(
+      full.map((item) => (item.kind === "expense" ? item.expense.id : item.settlement.id))
+    ).toEqual(["s2", "e2", "s1", "e1"]);
 
     const limited = buildTimeline({ expenses: [e1, e2], settlements: [s1, s2], limit: 2 });
-    expect(limited.map((item) => (item.kind === "expense" ? item.expense.id : item.settlement.id))).toEqual([
-      "s2",
-      "e2",
-    ]);
+    expect(
+      limited.map((item) => (item.kind === "expense" ? item.expense.id : item.settlement.id))
+    ).toEqual(["s2", "e2"]);
   });
 
   it("filters settlements by month, category, currency, and search", () => {
@@ -104,12 +103,20 @@ describe("timeline helpers", () => {
     });
     const all = [sDecThb, sJanJpy];
 
-    expect(filterSettlements(all, { month: "2026-12" }).map((s) => s.id)).toEqual(["s1"]);
-    expect(filterSettlements(all, { categoryId: "c1" })).toEqual([]);
-    expect(filterSettlements(all, { currency: "JPY" }).map((s) => s.id)).toEqual(["s2"]);
-    expect(filterSettlements(all, { search: "promptpay" }).map((s) => s.id)).toEqual(["s1"]);
-    expect(filterSettlements(all, { search: "การโอน" }).map((s) => s.id)).toEqual(["s1", "s2"]);
-    expect(filterSettlements(all, { search: "yo!", myId: "u1" }).map((s) => s.id)).toEqual(["s1", "s2"]);
-    expect(filterSettlements(all, { search: "คุณโอนให้", myId: "u1" }).map((s) => s.id)).toEqual(["s1"]);
+    expect(filterSettlements(all, { month: "2026-12" }, t).map((s) => s.id)).toEqual(["s1"]);
+    expect(filterSettlements(all, { categoryId: "c1" }, t)).toEqual([]);
+    expect(filterSettlements(all, { currency: "JPY" }, t).map((s) => s.id)).toEqual(["s2"]);
+    expect(filterSettlements(all, { search: "promptpay" }, t).map((s) => s.id)).toEqual(["s1"]);
+    expect(filterSettlements(all, { search: "การโอน" }, t).map((s) => s.id)).toEqual(["s1", "s2"]);
+    expect(filterSettlements(all, { search: "yo!", myId: "u1" }, t).map((s) => s.id)).toEqual([
+      "s1",
+      "s2",
+    ]);
+    expect(filterSettlements(all, { search: "คุณโอนให้", myId: "u1" }, t).map((s) => s.id)).toEqual([
+      "s1",
+    ]);
+    expect(
+      filterSettlements(all, { search: "you →", myId: "u1" }, PICK_TEXT.en).map((s) => s.id)
+    ).toEqual(["s1"]);
   });
 });

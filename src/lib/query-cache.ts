@@ -1,6 +1,6 @@
 import type { QueryClient, QueryKey } from "@tanstack/react-query";
 
-const CACHE_PREFIX = "harngan:swr-cache:v1:";
+const CACHE_PREFIX = "harngan:swr-cache:v2:";
 const ALLOWED_ROOT_KEYS = new Set([
   "me",
   "groups",

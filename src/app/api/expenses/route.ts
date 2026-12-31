@@ -76,20 +76,29 @@ export async function POST(request: Request) {
       insertSplits(expenseId, splits),
     ]);
 
+    const amount = formatMoneyFromDecimal(values.baseAmount, values.baseCurrency);
+    const summary = {
+      th: `เพิ่ม "${parsed.description}" (${amount})`,
+      en: `added "${parsed.description}" (${amount})`,
+    };
+
     void logActivity({
       groupId: parsed.groupId,
       actorId: user.id,
       action: "expense_created",
       entityType: "expense",
       entityId: expenseId,
-      summary: `เพิ่ม "${parsed.description}" (${formatMoneyFromDecimal(values.baseAmount, values.baseCurrency)})`,
+      summary,
     });
 
     void notifyGroupMembers({
       groupId: parsed.groupId,
       actorId: user.id,
-      title: `${groupName} · รายการใหม่`,
-      action: `เพิ่ม "${parsed.description}" (${formatMoneyFromDecimal(values.baseAmount, values.baseCurrency)})`,
+      title: {
+        th: `${groupName} · รายการใหม่`,
+        en: `${groupName} · New expense`,
+      },
+      action: summary,
       url: "/expenses",
     });
 

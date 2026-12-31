@@ -4,19 +4,21 @@ import { useEffect, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ModalShell } from "./modal-shell";
 import { useWorkspace } from "./workspace-provider";
+import { useLanguage } from "./language-provider";
 import { formatMoneyFromDecimal } from "@/lib/currencies";
 import { compressReceiptImage } from "@/lib/image-compress";
+import { errorText, type LocalizedText } from "@/lib/i18n";
 import { formatDateTime, formatDisplayDate } from "@/lib/utils";
 import type { SplitType } from "@/db/schema";
 import type { CommentDTO, ExpenseDTO } from "@/lib/types";
 
-const SPLIT_TYPE_LABELS: Record<SplitType, string> = {
-  equal: "หารเท่ากัน",
-  exact: "ระบุยอด",
-  percentage: "เปอร์เซ็นต์",
-  shares: "สัดส่วน",
-  full_owed: "จ่ายแทนทั้งหมด",
-  itemized: "แยกรายการ",
+const SPLIT_TYPE_LABELS: Record<SplitType, LocalizedText> = {
+  equal: { th: "หารเท่ากัน", en: "Split equally" },
+  exact: { th: "ระบุยอด", en: "Amounts" },
+  percentage: { th: "เปอร์เซ็นต์", en: "Percentages" },
+  shares: { th: "สัดส่วน", en: "Shares" },
+  full_owed: { th: "จ่ายแทนทั้งหมด", en: "Owed in full" },
+  itemized: { th: "แยกรายการ", en: "Items" },
 };
 
 export function ExpenseDetailSheet({
@@ -30,6 +32,7 @@ export function ExpenseDetailSheet({
   onEdit: (expense: ExpenseDTO) => void;
   onDelete: (expense: ExpenseDTO) => void;
 }) {
+  const { language, t } = useLanguage();
   const { me, activeGroup, invalidateWorkspace } = useWorkspace();
   const queryClient = useQueryClient();
 
@@ -45,7 +48,9 @@ export function ExpenseDetailSheet({
     (activeGroup?.members ?? []).map((m) => [m.id, m.name ?? m.email])
   );
   const nameOf = (userId: string, name?: string | null) =>
-    userId === me?.id ? "คุณ" : (name ?? memberNameMap.get(userId) ?? "สมาชิก");
+    userId === me?.id
+      ? t("คุณ", "You")
+      : (name ?? memberNameMap.get(userId) ?? t("สมาชิก", "Member"));
 
   useEffect(() => {
     setHasReceiptLocal(Boolean(expense?.hasReceipt));
@@ -65,7 +70,7 @@ export function ExpenseDetailSheet({
     setReceiptLoading(true);
     fetch(`/api/expenses/${expense.id}/receipt`, { cache: "no-store" })
       .then(async (res) => {
-        if (!res.ok) throw new Error("เปิดรูปสลิปไม่ได้");
+        if (!res.ok) throw new Error(`Receipt request failed (${res.status})`);
         return res.blob();
       })
       .then((blob) => {
@@ -92,7 +97,7 @@ export function ExpenseDetailSheet({
       const res = await fetch(`/api/expenses/${expense!.id}/comments`, {
         cache: "no-store",
       });
-      if (!res.ok) throw new Error("โหลดคอมเมนต์ไม่สำเร็จ");
+      if (!res.ok) throw new Error(t("โหลดคอมเมนต์ไม่สำเร็จ", "Couldn't load the comments"));
       return res.json() as Promise<{ comments: CommentDTO[] }>;
     },
     enabled: Boolean(expense),
@@ -113,12 +118,12 @@ export function ExpenseDetailSheet({
       });
       if (!res.ok) {
         const body = (await res.json().catch(() => ({}))) as { error?: string };
-        throw new Error(body.error ?? "ส่งคอมเมนต์ไม่สำเร็จ");
+        throw new Error(body.error ?? t("ส่งคอมเมนต์ไม่สำเร็จ", "Couldn't send the comment"));
       }
       setCommentBody("");
       await queryClient.invalidateQueries({ queryKey: ["comments", expense.id] });
     } catch (err) {
-      setError(err instanceof Error ? err.message : "ส่งคอมเมนต์ไม่สำเร็จ");
+      setError(errorText(err, language));
     } finally {
       setCommentSubmitting(false);
     }
@@ -139,12 +144,12 @@ export function ExpenseDetailSheet({
       });
       if (!res.ok) {
         const body = (await res.json().catch(() => ({}))) as { error?: string };
-        throw new Error(body.error ?? "อัปโหลดสลิปไม่สำเร็จ");
+        throw new Error(body.error ?? t("อัปโหลดสลิปไม่สำเร็จ", "Couldn't upload the receipt"));
       }
       setHasReceiptLocal(true);
       await invalidateWorkspace();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "อัปโหลดสลิปไม่สำเร็จ");
+      setError(errorText(err, language));
     } finally {
       setReceiptUploading(false);
     }
@@ -157,12 +162,12 @@ export function ExpenseDetailSheet({
       const res = await fetch(`/api/expenses/${expense.id}/receipt`, {
         method: "DELETE",
       });
-      if (!res.ok) throw new Error("ลบสลิปไม่สำเร็จ");
+      if (!res.ok) throw new Error(t("ลบสลิปไม่สำเร็จ", "Couldn't remove the receipt"));
       setHasReceiptLocal(false);
       setReceiptUrl(null);
       await invalidateWorkspace();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "ลบสลิปไม่สำเร็จ");
+      setError(errorText(err, language));
     } finally {
       setReceiptUploading(false);
     }
@@ -170,22 +175,22 @@ export function ExpenseDetailSheet({
 
   const isForeign = expense.originalCurrency !== expense.baseCurrency;
   const details: Array<{ label: string; value: string }> = [
-    { label: "วันที่", value: formatDisplayDate(expense.expenseDate) },
-    { label: "คนจ่าย", value: nameOf(expense.paidBy, expense.paidByName) },
-    { label: "หมวดหมู่", value: expense.category.nameTh },
-    { label: "วิธีหาร", value: SPLIT_TYPE_LABELS[expense.splitType] },
+    { label: t("วันที่", "Date"), value: formatDisplayDate(expense.expenseDate, language) },
+    { label: t("คนจ่าย", "Paid by"), value: nameOf(expense.paidBy, expense.paidByName) },
+    { label: t("หมวดหมู่", "Category"), value: t(expense.category.nameTh, expense.category.name) },
+    { label: t("วิธีหาร", "Split"), value: SPLIT_TYPE_LABELS[expense.splitType][language] },
   ];
   if (isForeign) {
     details.push(
       {
-        label: "ยอดเดิม",
+        label: t("ยอดเดิม", "Original amount"),
         value: formatMoneyFromDecimal(expense.originalAmount, expense.originalCurrency),
       },
-      { label: "เรต", value: Number(expense.exchangeRate).toFixed(4) }
+      { label: t("เรต", "Rate"), value: Number(expense.exchangeRate).toFixed(4) }
     );
   }
 
-  if (expense.note) details.push({ label: "โน้ต", value: expense.note });
+  if (expense.note) details.push({ label: t("โน้ต", "Note"), value: expense.note });
 
   return (
     <ModalShell open={Boolean(expense)} onClose={onClose} title={expense.description} wide>
@@ -211,7 +216,7 @@ export function ExpenseDetailSheet({
               }}
               className="hk-btn hk-btn-plain"
             >
-              แก้ไข
+              {t("แก้ไข", "Edit")}
             </button>
             <button
               type="button"
@@ -221,13 +226,15 @@ export function ExpenseDetailSheet({
               }}
               className="hk-btn hk-btn-danger"
             >
-              ลบ
+              {t("ลบ", "Delete")}
             </button>
           </div>
         </section>
 
         <section>
-          <h3 className="text-[15px] font-semibold text-ink">ส่วนของแต่ละคน</h3>
+          <h3 className="text-[15px] font-semibold text-ink">
+            {t("ส่วนของแต่ละคน", "Each person's share")}
+          </h3>
           <ul className="mt-1 divide-y divide-line">
             {expense.splits.map((s) => (
               <li key={s.userId} className="flex justify-between gap-3 py-2 text-[15px]">
@@ -244,7 +251,9 @@ export function ExpenseDetailSheet({
 
         {expense.splitType === "itemized" && expense.itemizedData && (
           <section>
-            <h3 className="text-[15px] font-semibold text-ink">รายการในบิล</h3>
+            <h3 className="text-[15px] font-semibold text-ink">
+              {t("รายการในบิล", "Items on the bill")}
+            </h3>
             <ul className="mt-1 divide-y divide-line text-[15px]">
               {expense.itemizedData.items.map((item, idx) => (
                 <li key={`${item.name}-${idx}`} className="flex justify-between gap-3 py-2">
@@ -262,7 +271,7 @@ export function ExpenseDetailSheet({
                 </li>
               ))}
               <li className="flex justify-between gap-3 py-2 text-ink-muted">
-                <span>เซอร์วิสชาร์จ</span>
+                <span>{t("เซอร์วิสชาร์จ", "Service charge")}</span>
                 <span className="tabular-nums">{expense.itemizedData.serviceChargePct}%</span>
               </li>
               <li className="flex justify-between gap-3 py-2 text-ink-muted">
@@ -275,7 +284,7 @@ export function ExpenseDetailSheet({
 
         <section>
           <div className="flex items-center justify-between">
-            <h3 className="text-[15px] font-semibold text-ink">สลิป</h3>
+            <h3 className="text-[15px] font-semibold text-ink">{t("สลิป", "Receipt")}</h3>
             <div className="-mr-2 flex items-center">
               {hasReceiptLocal && (
                 <button
@@ -284,11 +293,15 @@ export function ExpenseDetailSheet({
                   disabled={receiptUploading}
                   className="min-h-11 px-2 text-[15px] font-semibold text-owe"
                 >
-                  ลบสลิป
+                  {t("ลบสลิป", "Remove")}
                 </button>
               )}
               <label className="flex min-h-11 cursor-pointer items-center px-2 text-[15px] font-semibold text-brand focus-within:underline">
-                {receiptUploading ? "กำลังอัปโหลด..." : hasReceiptLocal ? "เปลี่ยน" : "แนบรูป"}
+                {receiptUploading
+                  ? t("กำลังอัปโหลด...", "Uploading...")
+                  : hasReceiptLocal
+                    ? t("เปลี่ยน", "Replace")
+                    : t("แนบรูป", "Add photo")}
                 <input
                   type="file"
                   accept="image/jpeg,image/png,image/webp"
@@ -311,20 +324,22 @@ export function ExpenseDetailSheet({
                 // eslint-disable-next-line @next/next/no-img-element
                 <img
                   src={receiptUrl}
-                  alt={`สลิปของ ${expense.description}`}
+                  alt={t(`สลิปของ ${expense.description}`, `Receipt for ${expense.description}`)}
                   className="max-h-72 w-full object-contain"
                 />
               ) : (
-                <p className="p-4 text-center text-sm text-ink-muted">เปิดรูปสลิปไม่ได้</p>
+                <p className="p-4 text-center text-sm text-ink-muted">
+                  {t("เปิดรูปสลิปไม่ได้", "Couldn't open the receipt")}
+                </p>
               )}
             </div>
           )}
         </section>
 
         <section>
-          <h3 className="text-[15px] font-semibold text-ink">คอมเมนต์</h3>
+          <h3 className="text-[15px] font-semibold text-ink">{t("คอมเมนต์", "Comments")}</h3>
           {commentsQuery.isLoading ? (
-            <p className="py-2 text-sm text-ink-muted">กำลังโหลด...</p>
+            <p className="py-2 text-sm text-ink-muted">{t("กำลังโหลด...", "Loading...")}</p>
           ) : (
             <ul className="divide-y divide-line">
               {(commentsQuery.data?.comments ?? []).map((c) => (
@@ -332,7 +347,7 @@ export function ExpenseDetailSheet({
                   <div className="flex justify-between gap-3">
                     <span className="min-w-0 truncate font-semibold">{nameOf(c.userId, c.userName)}</span>
                     <span className="shrink-0 text-[13px] text-ink-muted">
-                      {formatDateTime(c.createdAt)}
+                      {formatDateTime(c.createdAt, language)}
                     </span>
                   </div>
                   <p className="mt-0.5 break-words leading-relaxed">{c.body}</p>
@@ -344,8 +359,8 @@ export function ExpenseDetailSheet({
           <form onSubmit={handleAddComment} className="mt-2 flex gap-2">
             <input
               type="text"
-              placeholder="เขียนคอมเมนต์"
-              aria-label="เขียนคอมเมนต์"
+              placeholder={t("เขียนคอมเมนต์", "Write a comment")}
+              aria-label={t("เขียนคอมเมนต์", "Write a comment")}
               value={commentBody}
               onChange={(e) => setCommentBody(e.target.value)}
               maxLength={500}
@@ -356,7 +371,7 @@ export function ExpenseDetailSheet({
               disabled={commentSubmitting || !commentBody.trim()}
               className="hk-btn hk-btn-primary shrink-0"
             >
-              ส่ง
+              {t("ส่ง", "Send")}
             </button>
           </form>
         </section>

@@ -10,11 +10,14 @@ import {
 import { MonthPicker } from "@/components/month-picker";
 import { SegmentedControl } from "@/components/segmented-control";
 import { useWorkspace } from "@/components/workspace-provider";
+import { useLanguage } from "@/components/language-provider";
 import { formatMoneyFromDecimal } from "@/lib/currencies";
 import { formatMonthLabel, getCurrentMonthString } from "@/lib/utils";
 import type { MonthlyAnalyticsResult } from "@/lib/analytics";
+import { errorText } from "@/lib/i18n";
 
 export default function AnalyticsPage() {
+  const { language, t } = useLanguage();
   const { activeGroupId, activeGroup } = useWorkspace();
   const [month, setMonth] = useState(getCurrentMonthString());
   const [scope, setScope] = useState<AnalyticsScope>("household");
@@ -27,7 +30,7 @@ export default function AnalyticsPage() {
         `/api/analytics?groupId=${activeGroupId}&month=${month}&months=${trendMonths}`,
         { cache: "no-store" }
       );
-      if (!res.ok) throw new Error("โหลดสรุปไม่สำเร็จ");
+      if (!res.ok) throw new Error(t("โหลดสรุปไม่สำเร็จ", "Couldn't load the summary"));
       return res.json() as Promise<MonthlyAnalyticsResult & { currency: string }>;
     },
     enabled: Boolean(activeGroupId),
@@ -40,30 +43,36 @@ export default function AnalyticsPage() {
   return (
     <div className="space-y-5">
       <MonthPicker month={month} onChange={setMonth}>
-        <h1 className="text-[17px] font-semibold text-ink">{formatMonthLabel(month)}</h1>
+        <h1 className="text-[17px] font-semibold text-ink">{formatMonthLabel(month, language)}</h1>
       </MonthPicker>
 
       {data ? (
         <>
           <dl className="hk-list">
             <SummaryRow
-              label="ทั้งหมด"
-              detail={`${data.expenseCount} รายการ`}
+              label={t("ทั้งหมด", "Everyone")}
+              detail={t(`${data.expenseCount} รายการ`, `Expenses: ${data.expenseCount}`)}
               value={formatMoneyFromDecimal(data.totalHouseholdAmount, currency)}
             />
             <SummaryRow
-              label="ส่วนของคุณ"
-              detail={`คุณจ่ายไป ${formatMoneyFromDecimal(data.myPaidAmount, currency)}`}
+              label={t("ส่วนของคุณ", "Your share")}
+              detail={t(
+                `คุณจ่ายไป ${formatMoneyFromDecimal(data.myPaidAmount, currency)}`,
+                `You paid ${formatMoneyFromDecimal(data.myPaidAmount, currency)}`
+              )}
               value={formatMoneyFromDecimal(data.myShareAmount, currency)}
               highlight
             />
             <SummaryRow
-              label="ส่วนของคนอื่น"
+              label={t("ส่วนของคนอื่น", "Others' share")}
               value={formatMoneyFromDecimal(data.partnerShareAmount, currency)}
             />
             <SummaryRow
-              label="เทียบกับเดือนก่อน"
-              detail={`เดือนก่อน ${formatMoneyFromDecimal(data.previousMonthTotalAmount, currency)}`}
+              label={t("เทียบกับเดือนก่อน", "Compared to last month")}
+              detail={t(
+                `เดือนก่อน ${formatMoneyFromDecimal(data.previousMonthTotalAmount, currency)}`,
+                `Last month ${formatMoneyFromDecimal(data.previousMonthTotalAmount, currency)}`
+              )}
               value={
                 data.momChangePercent === null
                   ? "—"
@@ -73,29 +82,29 @@ export default function AnalyticsPage() {
           </dl>
 
           <SegmentedControl
-            label="ดูยอดของใคร"
+            label={t("ดูยอดของใคร", "Whose spending")}
             options={[
-              { value: "household", label: "ทั้งหมด" },
-              { value: "mine", label: "ส่วนของคุณ" },
+              { value: "household", label: t("ทั้งหมด", "Everyone") },
+              { value: "mine", label: t("ส่วนของคุณ", "Your share") },
             ]}
             value={scope}
             onChange={setScope}
           />
 
           <section className="space-y-2">
-            <h2 className="hk-heading">หมวดหมู่</h2>
+            <h2 className="hk-heading">{t("หมวดหมู่", "Categories")}</h2>
             <CategoryList data={data.categoryBreakdown} currency={currency} scope={scope} />
           </section>
 
           <section className="space-y-2">
             <div className="flex items-center justify-between">
-              <h2 className="hk-heading">ย้อนหลัง</h2>
+              <h2 className="hk-heading">{t("ย้อนหลัง", "Past months")}</h2>
               <div className="w-44">
                 <SegmentedControl
-                  label="จำนวนเดือน"
+                  label={t("จำนวนเดือน", "Number of months")}
                   options={[
-                    { value: 6, label: "6 เดือน" },
-                    { value: 12, label: "12 เดือน" },
+                    { value: 6, label: t("6 เดือน", "6 months") },
+                    { value: 12, label: t("12 เดือน", "12 months") },
                   ]}
                   value={trendMonths}
                   onChange={setTrendMonths}
@@ -107,7 +116,7 @@ export default function AnalyticsPage() {
         </>
       ) : analyticsQuery.isError ? (
         <p className="hk-error" role="alert">
-          {analyticsQuery.error.message}
+          {errorText(analyticsQuery.error, language)}
         </p>
       ) : (
         <div className="animate-pulse space-y-5" aria-busy="true">

@@ -18,15 +18,17 @@ import {
 import { useWorkspace } from "./workspace-provider";
 import { ExpenseSheet } from "./expense-sheet";
 import { SettleUpDialog } from "./settle-up-dialog";
+import { useLanguage } from "./language-provider";
 
 const NAV_ITEMS = [
-  { href: "/", label: "หน้าแรก", icon: Home },
-  { href: "/expenses", label: "รายการ", icon: ReceiptText },
-  { href: "/analytics", label: "สรุป", icon: BarChart3 },
-  { href: "/settings", label: "ตั้งค่า", icon: Settings },
+  { href: "/", label: { th: "หน้าแรก", en: "Home" }, icon: Home },
+  { href: "/expenses", label: { th: "รายการ", en: "Expenses" }, icon: ReceiptText },
+  { href: "/analytics", label: { th: "สรุป", en: "Summary" }, icon: BarChart3 },
+  { href: "/settings", label: { th: "ตั้งค่า", en: "Settings" }, icon: Settings },
 ];
 
 export function AppShell({ children }: { children: React.ReactNode }) {
+  const { language, t } = useLanguage();
   const pathname = usePathname();
   const { groups, activeGroupId, activeGroup, setActiveGroupId, openAddExpense } = useWorkspace();
   const queryClient = useQueryClient();
@@ -65,9 +67,15 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               onClick={() => handleNavClick("/")}
               className="flex items-center gap-2 shrink-0"
             >
-              <Image src="/icons/icon-192.png" alt="" width={32} height={32} className="rounded-lg" />
+              <Image
+                src="/icons/icon-192.png"
+                alt=""
+                width={32}
+                height={32}
+                className="rounded-lg"
+              />
               <span className="hidden text-sm font-bold tracking-tight sm:inline">
-                หารกัน
+                {t("หารกัน", "Harn Kan")}
               </span>
             </Link>
 
@@ -77,7 +85,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   value={activeGroupId ?? ""}
                   onChange={(e) => setActiveGroupId(e.target.value)}
                   className="appearance-none h-11 max-w-[180px] truncate rounded-xl bg-transparent pl-1 pr-7 text-base font-semibold text-ink [field-sizing:content] focus:outline-none focus-visible:ring-2 focus-visible:ring-brand"
-                  aria-label="เลือกกลุ่ม"
+                  aria-label={t("เลือกกลุ่ม", "Pick a group")}
                 >
                   {groups.map((g) => (
                     <option key={g.id} value={g.id}>
@@ -94,13 +102,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             type="button"
             onClick={() => void handleRefresh()}
             disabled={refreshing}
-            aria-label="รีเฟรช"
+            aria-label={t("รีเฟรช", "Refresh")}
             className="ml-auto flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-ink hover:bg-surface-muted"
           >
             <RefreshCw className={`h-5 w-5 ${refreshing ? "animate-spin" : ""}`} />
           </button>
 
-          <nav className="hidden items-center gap-1 md:flex" aria-label="เมนูหลัก">
+          <nav className="hidden items-center gap-1 md:flex" aria-label={t("เมนูหลัก", "Main menu")}>
             {NAV_ITEMS.map((item) => {
               const active = activePath === item.href;
               return (
@@ -110,12 +118,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   prefetch={true}
                   onClick={() => handleNavClick(item.href)}
                   className={`rounded-lg px-3 py-1.5 text-sm font-medium transition-colors ${
-                    active
-                      ? "font-semibold text-brand"
-                      : "text-ink-muted hover:text-ink"
+                    active ? "font-semibold text-brand" : "text-ink-muted hover:text-ink"
                   }`}
                 >
-                  {item.label}
+                  {item.label[language]}
                 </Link>
               );
             })}
@@ -129,7 +135,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   : "text-ink-muted hover:text-ink"
               }`}
             >
-              กลุ่ม
+              {t("กลุ่ม", "Groups")}
             </Link>
             <button
               type="button"
@@ -138,7 +144,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               className="hk-btn hk-btn-primary ml-2"
             >
               <Plus className="h-4 w-4" />
-              เพิ่มรายการ
+              {t("เพิ่มรายการ", "Add expense")}
             </button>
           </nav>
 
@@ -149,7 +155,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl md:hidden ${
               activePath === "/groups" ? "text-brand" : "text-ink"
             }`}
-            aria-label="จัดการกลุ่ม"
+            aria-label={t("จัดการกลุ่ม", "Manage groups")}
           >
             <Users className="h-5 w-5" />
           </Link>
@@ -160,7 +166,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
       <nav
         className="fixed bottom-0 left-0 right-0 z-30 border-t border-line bg-canvas pb-safe md:hidden"
-        aria-label="เมนูหลัก"
+        aria-label={t("เมนูหลัก", "Main menu")}
       >
         <div className="mx-auto grid max-w-md grid-cols-5 items-center px-2 pt-2">
           {NAV_ITEMS.slice(0, 2).map((item) => {
@@ -177,7 +183,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 }`}
               >
                 <Icon className="h-5 w-5" />
-                <span>{item.label}</span>
+                <span>{item.label[language]}</span>
               </Link>
             );
           })}
@@ -187,7 +193,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               type="button"
               onClick={openAddExpense}
               disabled={!activeGroup}
-              aria-label="เพิ่มรายการ"
+              aria-label={t("เพิ่มรายการ", "Add expense")}
               className="flex h-[50px] w-[50px] items-center justify-center rounded-full bg-brand text-on-brand hover:bg-brand-hover disabled:opacity-50"
             >
               <Plus className="h-6 w-6" />
@@ -208,7 +214,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 }`}
               >
                 <Icon className="h-5 w-5" />
-                <span>{item.label}</span>
+                <span>{item.label[language]}</span>
               </Link>
             );
           })}

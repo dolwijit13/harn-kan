@@ -3,16 +3,18 @@
 import { Check, ChevronRight, Plus, Trash2 } from "lucide-react";
 import type { SplitType } from "@/db/schema";
 import { formatMoneyFromCents, getCurrencyInfo } from "@/lib/currencies";
+import type { LocalizedText, PickText } from "@/lib/i18n";
 import { calculateSplits, type CalculatedSplit } from "@/lib/money";
 import { spaceLatin } from "@/lib/utils";
 import type { MemberDTO } from "@/lib/types";
+import { useLanguage } from "./language-provider";
 
-const SPLIT_TABS: Array<{ value: SplitType; label: string }> = [
-  { value: "equal", label: "เท่ากัน" },
-  { value: "exact", label: "ระบุยอด" },
-  { value: "percentage", label: "%" },
-  { value: "shares", label: "สัดส่วน" },
-  { value: "itemized", label: "แยกรายการ" },
+const SPLIT_TABS: Array<{ value: SplitType; label: LocalizedText }> = [
+  { value: "equal", label: { th: "เท่ากัน", en: "Equal" } },
+  { value: "exact", label: { th: "ระบุยอด", en: "Amounts" } },
+  { value: "percentage", label: { th: "%", en: "%" } },
+  { value: "shares", label: { th: "สัดส่วน", en: "Shares" } },
+  { value: "itemized", label: { th: "แยกรายการ", en: "Items" } },
 ];
 
 export interface DraftItemRow {
@@ -40,11 +42,16 @@ export function getPairOptions(members: MemberDTO[], myId: string): PairOption[]
   ];
 }
 
-export function getPairLabel(option: PairOption, nameOf: (id: string) => string): string {
+export function getPairLabel(
+  option: PairOption,
+  nameOf: (id: string) => string,
+  t: PickText
+): string {
+  const payer = nameOf(option.payerId);
   return spaceLatin(
     option.splitType === "equal"
-      ? `${nameOf(option.payerId)}จ่าย หารเท่ากัน`
-      : `${nameOf(option.payerId)}จ่ายแทน${nameOf(option.otherId)}ทั้งหมด`
+      ? t(`${payer}จ่าย หารเท่ากัน`, `${payer} paid, split equally`)
+      : t(`${payer}จ่ายแทน${nameOf(option.otherId)}ทั้งหมด`, `${payer} paid, owed in full`)
   );
 }
 
@@ -70,6 +77,7 @@ export function PairView({
   onSelect: (option: PairOption) => void;
   onCustom: () => void;
 }) {
+  const { t } = useLanguage();
   const owedCents = ({ payerId, otherId, splitType }: PairOption) =>
     baseCents > 0
       ? calculateSplits({
@@ -94,12 +102,17 @@ export function PairView({
           >
             <span>
               <span className="block text-base font-semibold text-ink">
-                {getPairLabel(option, nameOf)}
+                {getPairLabel(option, nameOf, t)}
               </span>
               <span
                 className={`block text-sm tabular-nums ${option.payerId === myId ? "text-brand" : "text-owe"}`}
               >
-                {spaceLatin(`${nameOf(option.otherId)}ค้าง${nameOf(option.payerId)}`)}
+                {spaceLatin(
+                  t(
+                    `${nameOf(option.otherId)}ค้าง${nameOf(option.payerId)}`,
+                    `${nameOf(option.otherId)} → ${nameOf(option.payerId)}`
+                  )
+                )}
                 {cents === undefined ? "" : ` ${formatMoneyFromCents(cents, baseCurrency)}`}
               </span>
             </span>
@@ -112,7 +125,7 @@ export function PairView({
         onClick={onCustom}
         className={`${ROW_CLASS} text-base font-medium text-ink-muted hover:bg-surface-muted`}
       >
-        หารแบบอื่น
+        {t("หารแบบอื่น", "Split another way")}
         <ChevronRight className="h-5 w-5" />
       </button>
     </div>
@@ -180,13 +193,14 @@ export function SplitView({
   /** Replaces the member list for an itemized bill. */
   children: React.ReactNode;
 }) {
+  const { language, t } = useLanguage();
   const unit =
     splitType === "exact"
       ? getCurrencyInfo(baseCurrency).symbol
       : splitType === "percentage"
         ? "%"
         : splitType === "shares"
-          ? "ส่วน"
+          ? t("ส่วน", "shares")
           : null;
 
   return (
@@ -204,7 +218,7 @@ export function SplitView({
                 : "border-transparent text-ink-muted hover:text-ink"
             }`}
           >
-            {tab.label}
+            {tab.label[language]}
           </button>
         ))}
       </div>
@@ -248,7 +262,7 @@ export function SplitView({
                   <span className="min-w-20 text-right text-sm tabular-nums text-ink-muted">
                     {isSelected
                       ? owedCents !== undefined && formatMoneyFromCents(owedCents, baseCurrency)
-                      : "ไม่หาร"}
+                      : t("ไม่หาร", "Not included")}
                   </span>
                 )}
               </div>
@@ -261,12 +275,8 @@ export function SplitView({
         >
           {status}
         </p>
-        <button
-          type="button"
-          onClick={onDone}
-          className="hk-btn hk-btn-primary w-full"
-        >
-          เสร็จ
+        <button type="button" onClick={onDone} className="hk-btn hk-btn-primary w-full">
+          {t("เสร็จ", "Done")}
         </button>
       </div>
     </div>
@@ -295,6 +305,7 @@ export function ItemizedEditor({
   vatPct: string;
   onVatPctChange: (value: string) => void;
 }) {
+  const { t } = useLanguage();
   const updateRow = (id: string, patch: Partial<DraftItemRow>) =>
     onRowsChange(rows.map((r) => (r.id === id ? { ...r, ...patch } : r)));
 
@@ -312,7 +323,7 @@ export function ItemizedEditor({
           <div className="flex gap-2">
             <input
               type="text"
-              placeholder={`รายการ ${idx + 1}`}
+              placeholder={t(`รายการ ${idx + 1}`, `Item ${idx + 1}`)}
               value={row.name}
               onChange={(e) => updateRow(row.id, { name: e.target.value })}
               maxLength={80}
@@ -326,7 +337,7 @@ export function ItemizedEditor({
               placeholder="0"
               value={row.amount}
               onChange={(e) => updateRow(row.id, { amount: e.target.value })}
-              aria-label={`ราคารายการ ${idx + 1}`}
+              aria-label={t(`ราคารายการ ${idx + 1}`, `Price of item ${idx + 1}`)}
               className="h-10 w-24 rounded-lg border border-line bg-surface px-2 text-right text-base tabular-nums text-ink focus:border-brand focus:outline-none"
             />
             {rows.length > 1 && (
@@ -334,7 +345,7 @@ export function ItemizedEditor({
                 type="button"
                 onClick={() => onRowsChange(rows.filter((r) => r.id !== row.id))}
                 className="px-1.5 text-ink-muted hover:text-owe"
-                aria-label={`ลบรายการ ${idx + 1}`}
+                aria-label={t(`ลบรายการ ${idx + 1}`, `Remove item ${idx + 1}`)}
               >
                 <Trash2 className="h-4 w-4" />
               </button>
@@ -379,12 +390,17 @@ export function ItemizedEditor({
         className="inline-flex h-9 items-center gap-1 text-sm font-semibold text-brand hover:underline"
       >
         <Plus className="h-4 w-4" />
-        เพิ่มรายการ
+        {t("เพิ่มรายการ", "Add item")}
       </button>
 
       <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-sm text-ink-muted">
         {[
-          { label: "SC", value: serviceChargePct, preset: "10", onChange: onServiceChargePctChange },
+          {
+            label: "SC",
+            value: serviceChargePct,
+            preset: "10",
+            onChange: onServiceChargePctChange,
+          },
           { label: "VAT", value: vatPct, preset: "7", onChange: onVatPctChange },
         ].map((tax) => (
           <span key={tax.label} className="flex items-center gap-2">

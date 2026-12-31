@@ -111,14 +111,19 @@ export async function POST(request: Request) {
         .limit(1),
     ]);
 
-    if (categoryRows.length === 0) throw new HttpError(400, "หมวดหมู่นี้ใช้ไม่ได้");
+    if (categoryRows.length === 0)
+      throw new HttpError(400, "หมวดหมู่นี้ใช้ไม่ได้", "This category can't be used");
     const memberSet = new Set(members.map((m) => m.userId));
     if (!memberSet.has(parsed.paidBy)) {
-      throw new HttpError(400, "คนจ่ายต้องอยู่ในกลุ่มนี้");
+      throw new HttpError(400, "คนจ่ายต้องอยู่ในกลุ่มนี้", "The payer must be in this group");
     }
     for (const p of parsed.participants) {
       if (!memberSet.has(p.userId)) {
-        throw new HttpError(400, "คนที่หารต้องอยู่ในกลุ่มนี้ทุกคน");
+        throw new HttpError(
+          400,
+          "คนที่หารต้องอยู่ในกลุ่มนี้ทุกคน",
+          "Everyone who shares the cost must be in this group"
+        );
       }
     }
 
@@ -149,7 +154,10 @@ export async function POST(request: Request) {
       action: "recurring_created",
       entityType: "recurring",
       entityId: created.id,
-      summary: `เพิ่มบิลประจำ "${parsed.description}" (${formatMoneyFromDecimal(amountStr, parsed.originalCurrency)})`,
+      summary: {
+        th: `เพิ่มบิลประจำ "${parsed.description}" (${formatMoneyFromDecimal(amountStr, parsed.originalCurrency)})`,
+        en: `added the recurring bill "${parsed.description}" (${formatMoneyFromDecimal(amountStr, parsed.originalCurrency)})`,
+      },
     });
 
     return jsonNoStore({ id: created.id }, 201);

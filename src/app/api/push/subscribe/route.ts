@@ -1,6 +1,7 @@
 import { and, eq } from "drizzle-orm";
 import { getDb } from "@/db";
 import { pushSubscriptions } from "@/db/schema";
+import { getLanguage } from "@/lib/language";
 import { isPushConfigured } from "@/lib/push";
 import { pushSubscriptionSchema, pushUnsubscribeSchema } from "@/lib/validators";
 import {
@@ -19,11 +20,17 @@ export async function POST(request: Request) {
     enforceRateLimit(`push:sub:${user.id}`, 20, 60_000);
 
     if (!isPushConfigured()) {
-      throw new HttpError(503, "เซิร์ฟเวอร์ยังไม่ได้เปิดแจ้งเตือน");
+      throw new HttpError(
+        503,
+        "เซิร์ฟเวอร์ยังไม่ได้เปิดแจ้งเตือน",
+        "The server has no notifications set up"
+      );
     }
 
     const body = await request.json();
     const parsed = pushSubscriptionSchema.parse(body);
+
+    const language = await getLanguage();
 
     const db = getDb();
     await db
@@ -33,6 +40,7 @@ export async function POST(request: Request) {
         endpoint: parsed.endpoint,
         p256dh: parsed.keys.p256dh,
         auth: parsed.keys.auth,
+        language,
       })
       .onConflictDoUpdate({
         target: pushSubscriptions.endpoint,
@@ -40,6 +48,7 @@ export async function POST(request: Request) {
           userId: user.id,
           p256dh: parsed.keys.p256dh,
           auth: parsed.keys.auth,
+          language,
         },
       });
 
