@@ -1,11 +1,23 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { ImagePlus, Plus, RefreshCw, Trash2 } from "lucide-react";
+import {
+  Calendar,
+  FileText,
+  ImagePlus,
+  Plus,
+  RefreshCw,
+  SlidersHorizontal,
+  Trash2,
+} from "lucide-react";
 import { ModalShell } from "./modal-shell";
 import { CategoryIcon } from "./category-icon";
 import { useWorkspace } from "./workspace-provider";
-import { SUPPORTED_CURRENCIES, formatMoneyFromCents } from "@/lib/currencies";
+import {
+  SUPPORTED_CURRENCIES,
+  formatMoneyFromCents,
+  getCurrencyInfo,
+} from "@/lib/currencies";
 import { compressReceiptImage } from "@/lib/image-compress";
 import {
   calculateItemizedSplits,
@@ -14,16 +26,15 @@ import {
   convertToBaseCents,
   decimalToCents,
 } from "@/lib/money";
-import { getTodayDateString } from "@/lib/utils";
+import { formatDisplayDate, getTodayDateString } from "@/lib/utils";
 import type { SplitType } from "@/db/schema";
 
-const SPLIT_MODES: Array<{ value: SplitType; label: string }> = [
-  { value: "equal", label: "Equal" },
-  { value: "exact", label: "Exact" },
+const ADVANCED_SPLIT_MODES: Array<{ value: SplitType; label: string }> = [
+  { value: "equal", label: "หารเท่ากัน" },
+  { value: "exact", label: "ระบุยอด" },
   { value: "percentage", label: "%" },
-  { value: "shares", label: "Shares" },
-  { value: "full_owed", label: "100%" },
-  { value: "itemized", label: "Items" },
+  { value: "shares", label: "สัดส่วน" },
+  { value: "itemized", label: "แยกรายการ" },
 ];
 
 interface DraftItemRow {
@@ -46,6 +57,7 @@ export function ExpenseSheet() {
   const members = useMemo(() => activeGroup?.members ?? [], [activeGroup]);
   const categories = useMemo(() => activeGroup?.categories ?? [], [activeGroup]);
   const baseCurrency = activeGroup?.defaultCurrency ?? "THB";
+  const today = getTodayDateString();
 
   const [description, setDescription] = useState("");
   const [originalAmount, setOriginalAmount] = useState("");
@@ -55,9 +67,12 @@ export function ExpenseSheet() {
   const [fxLoading, setFxLoading] = useState(false);
   const [paidBy, setPaidBy] = useState(me?.id ?? "");
   const [splitType, setSplitType] = useState<SplitType>("equal");
+  const [showCustomSplit, setShowCustomSplit] = useState(false);
   const [categoryId, setCategoryId] = useState("");
-  const [expenseDate, setExpenseDate] = useState(getTodayDateString());
+  const [expenseDate, setExpenseDate] = useState(today);
+  const [showDatePicker, setShowDatePicker] = useState(false);
   const [note, setNote] = useState("");
+  const [showNoteInput, setShowNoteInput] = useState(false);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [customValues, setCustomValues] = useState<Record<string, string>>({});
   const [itemRows, setItemRows] = useState<DraftItemRow[]>([]);
@@ -73,6 +88,7 @@ export function ExpenseSheet() {
     setReceiptFile(null);
 
     const allMemberIds = members.map((m) => m.id);
+    const currentToday = getTodayDateString();
 
     if (editingExpense) {
       setDescription(editingExpense.description);
@@ -84,9 +100,14 @@ export function ExpenseSheet() {
       );
       setPaidBy(editingExpense.paidBy);
       setSplitType(editingExpense.splitType);
+      setShowCustomSplit(
+        editingExpense.splitType !== "equal" && editingExpense.splitType !== "full_owed"
+      );
       setCategoryId(editingExpense.categoryId);
       setExpenseDate(editingExpense.expenseDate);
+      setShowDatePicker(editingExpense.expenseDate !== currentToday);
       setNote(editingExpense.note ?? "");
+      setShowNoteInput(Boolean(editingExpense.note));
       const splitUserIds = editingExpense.splits.map((s) => s.userId);
       setSelectedIds(
         editingExpense.splitType === "full_owed"
@@ -129,9 +150,12 @@ export function ExpenseSheet() {
       setFxSource("identity");
       setPaidBy(me.id);
       setSplitType("equal");
+      setShowCustomSplit(false);
       setCategoryId(categories[0]?.id ?? "");
-      setExpenseDate(getTodayDateString());
+      setExpenseDate(currentToday);
+      setShowDatePicker(false);
       setNote("");
+      setShowNoteInput(false);
       setSelectedIds(allMemberIds);
       setCustomValues({});
       setItemRows([{ id: `it-0-${Date.now()}`, name: "", amount: "", assignedUserIds: allMemberIds }]);
@@ -152,7 +176,7 @@ export function ExpenseSheet() {
       const res = await fetch(`/api/fx?${params.toString()}`, { cache: "no-store" });
       if (!res.ok) {
         const body = (await res.json().catch(() => ({}))) as { error?: string };
-        setError(body.error ?? "Unable to fetch FX rate. You can type it manually.");
+        setError(body.error ?? "ดึงเรทไม่สำเร็จ ใส่เองได้เลย");
         setFxSource("manual");
         return;
       }
@@ -161,7 +185,7 @@ export function ExpenseSheet() {
       setFxSource(data.source);
       setError(null);
     } catch {
-      setError("Network error while fetching FX rate. Enter rate manually.");
+      setError("ดึงเรทไม่สำเร็จ ใส่เองได้เลย");
       setFxSource("manual");
     } finally {
       setFxLoading(false);
@@ -191,7 +215,7 @@ export function ExpenseSheet() {
       if (splitType === "itemized") {
         const validItems = itemRows.filter((it) => it.amount && Number(it.amount) > 0);
         if (validItems.length === 0) {
-          return { baseCents: 0, origTotalCents: 0, scCents: 0, vatCents: 0, splits: null, error: "Add item amounts to preview" };
+          return { baseCents: 0, origTotalCents: 0, splits: null, error: "ใส่ราคารายการเพื่อดูยอดหาร" };
         }
         const res = calculateItemizedSplits({
           items: validItems.map((it) => ({
@@ -207,8 +231,6 @@ export function ExpenseSheet() {
         return {
           baseCents: res.baseAmountCents,
           origTotalCents: res.totalOriginalCents,
-          scCents: res.serviceChargeOriginalCents,
-          vatCents: res.vatOriginalCents,
           splits: res.splits,
           error: null,
         };
@@ -243,7 +265,7 @@ export function ExpenseSheet() {
               }));
 
       if (activeParticipants.length === 0) {
-        return { baseCents, origTotalCents: origCents, scCents: 0, vatCents: 0, splits: null, error: "Select at least one participant" };
+        return { baseCents, origTotalCents: origCents, splits: null, error: "เลือกคนที่จะหารอย่างน้อย 1 คน" };
       }
 
       const splits = calculateSplits({
@@ -253,15 +275,13 @@ export function ExpenseSheet() {
         paidByUserId: paidBy,
       });
 
-      return { baseCents, origTotalCents: origCents, scCents: 0, vatCents: 0, splits, error: null };
+      return { baseCents, origTotalCents: origCents, splits, error: null };
     } catch (e) {
       return {
         baseCents: 0,
         origTotalCents: 0,
-        scCents: 0,
-        vatCents: 0,
         splits: null,
-        error: e instanceof Error ? e.message : "Invalid split",
+        error: e instanceof Error ? e.message : "ยอดหารไม่ถูกต้อง",
       };
     }
   }, [
@@ -281,9 +301,7 @@ export function ExpenseSheet() {
 
   const toggleParticipant = (userId: string) => {
     setSelectedIds((prev) => {
-      if (splitType === "full_owed") {
-        return [userId];
-      }
+      if (splitType === "full_owed") return [userId];
       if (prev.includes(userId)) {
         if (prev.length === 1) return prev;
         return prev.filter((id) => id !== userId);
@@ -308,17 +326,41 @@ export function ExpenseSheet() {
     );
   };
 
+  const shortMemberName = (userId: string) => {
+    if (userId === me?.id) return "คุณ";
+    const found = members.find((m) => m.id === userId);
+    return found?.name?.split(" ")[0] ?? found?.email ?? "สมาชิก";
+  };
+
+  // Concise 1-line summary for default Equal / Full-Owed modes.
+  const quickSummaryText = useMemo(() => {
+    if (!preview?.splits || preview.splits.length === 0) return null;
+    if (splitType === "equal") {
+      const count = preview.splits.length;
+      const perPerson = preview.splits[0].owedCents;
+      return count === 1
+        ? `ลงเต็ม ${formatMoneyFromCents(perPerson, baseCurrency)}`
+        : `คนละ ${formatMoneyFromCents(perPerson, baseCurrency)} (${count} คน)`;
+    }
+    if (splitType === "full_owed") {
+      const target = preview.splits[0];
+      return `${shortMemberName(target.userId)}ค้างเต็ม ${formatMoneyFromCents(target.owedCents, baseCurrency)}`;
+    }
+    return null;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [preview, splitType, baseCurrency, members, me?.id]);
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!activeGroup) return;
     setError(null);
 
     if (!description.trim()) {
-      setError("Please enter a description");
+      setError("กรุณาใส่ชื่อรายการ");
       return;
     }
     if (!categoryId) {
-      setError("Please select a category");
+      setError("กรุณาเลือกหมวดหมู่");
       return;
     }
 
@@ -337,7 +379,7 @@ export function ExpenseSheet() {
           assignedUserIds: r.assignedUserIds,
         }));
       if (cleaned.length === 0) {
-        setError("Add at least one item with an amount greater than 0");
+        setError("เพิ่มอย่างน้อย 1 รายการ");
         return;
       }
       itemizedPayload = {
@@ -347,14 +389,14 @@ export function ExpenseSheet() {
       };
       finalOriginalAmount = centsToDecimal(preview?.origTotalCents ?? 0);
       if (!preview?.origTotalCents || preview.origTotalCents <= 0) {
-        setError(preview?.error ?? "Invalid itemized bill");
+        setError(preview?.error ?? "ยอดรายการไม่ถูกต้อง");
         return;
       }
       const uniqueAssignees = Array.from(new Set(cleaned.flatMap((i) => i.assignedUserIds)));
       activeParticipants = uniqueAssignees.map((userId) => ({ userId }));
     } else {
       if (!originalAmount || Number(originalAmount) <= 0) {
-        setError("Please enter a valid positive amount");
+        setError("กรุณาใส่จำนวนเงิน");
         return;
       }
       finalOriginalAmount = centsToDecimal(decimalToCents(originalAmount));
@@ -379,7 +421,7 @@ export function ExpenseSheet() {
                         : undefined,
               }));
       if (activeParticipants.length === 0) {
-        setError("Select who owes this expense");
+        setError("เลือกคนที่จะหารอย่างน้อย 1 คน");
         return;
       }
     }
@@ -412,7 +454,7 @@ export function ExpenseSheet() {
 
       if (!res.ok) {
         const body = (await res.json().catch(() => ({}))) as { error?: string };
-        throw new Error(body.error ?? "Failed to save expense");
+        throw new Error(body.error ?? "บันทึกไม่สำเร็จ");
       }
 
       const saved = (await res.json()) as { id: string };
@@ -427,129 +469,123 @@ export function ExpenseSheet() {
         });
         if (!receiptRes.ok) {
           const rBody = (await receiptRes.json().catch(() => ({}))) as { error?: string };
-          throw new Error(`Expense saved, but receipt failed: ${rBody.error ?? "upload error"}`);
+          throw new Error(`บันทึกรายการแล้ว แต่แนบสลิปไม่สำเร็จ: ${rBody.error ?? "upload error"}`);
         }
       }
 
       await invalidateWorkspace();
       closeExpenseSheet();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to save expense");
+      setError(err instanceof Error ? err.message : "บันทึกไม่สำเร็จ");
     } finally {
       setSubmitting(false);
     }
   };
 
+  const currencyInfo = getCurrencyInfo(originalCurrency);
+  const displayCents = splitType === "itemized" ? (preview?.origTotalCents ?? 0) : 0;
+  const ctaAmountText =
+    preview?.origTotalCents && preview.origTotalCents > 0
+      ? ` ${formatMoneyFromCents(preview.origTotalCents, originalCurrency)}`
+      : "";
+
   return (
     <ModalShell
       open={expenseSheetOpen}
       onClose={closeExpenseSheet}
-      title={editingExpense ? "Edit Expense" : "Add Expense"}
+      title={editingExpense ? "แก้ไขรายการ" : "เพิ่มรายการ"}
       wide
     >
       <form onSubmit={handleSubmit} className="space-y-4">
-        {/* Amount + Currency */}
-        <div>
-          <label className="mb-1.5 block text-xs font-medium text-ink-muted">
-            {splitType === "itemized" ? "Currency (total calculated from items)" : "Amount & Currency"}
-          </label>
-          <div className="flex gap-2">
+        {/* 1. Amount Hero + Currency Pill */}
+        <div className="space-y-2">
+          <div className="flex items-center gap-2 rounded-2xl border border-line bg-surface-muted/60 px-3 py-2.5 focus-within:border-brand">
             <select
               value={originalCurrency}
               onChange={(e) => setOriginalCurrency(e.target.value)}
-              className="w-28 rounded-xl border border-line bg-surface-muted px-3 py-2.5 text-sm font-semibold text-ink focus:border-brand focus:outline-none"
+              className="rounded-xl border border-line bg-surface px-2.5 py-1.5 text-xs font-bold text-ink focus:border-brand focus:outline-none"
               aria-label="Currency"
             >
               {SUPPORTED_CURRENCIES.map((c) => (
                 <option key={c.code} value={c.code}>
-                  {c.code} ({c.symbol})
+                  {c.code} {c.symbol}
                 </option>
               ))}
             </select>
+
             {splitType === "itemized" ? (
-              <div className="flex flex-1 items-center justify-between rounded-xl border border-line bg-surface-muted px-3.5 py-2.5 text-base font-bold tabular-nums text-ink">
-                <span>
-                  {preview?.origTotalCents
-                    ? formatMoneyFromCents(preview.origTotalCents, originalCurrency)
-                    : formatMoneyFromCents(0, originalCurrency)}
-                </span>
-                <span className="text-[11px] font-medium text-ink-muted">auto</span>
+              <div className="flex-1 text-right text-3xl font-bold tabular-nums text-ink pr-1">
+                {formatMoneyFromCents(displayCents, originalCurrency)}
               </div>
             ) : (
-              <input
-                type="number"
-                inputMode="decimal"
-                step="0.01"
-                min="0.01"
-                placeholder="0.00"
-                value={originalAmount}
-                onChange={(e) => setOriginalAmount(e.target.value)}
-                className="flex-1 rounded-xl border border-line bg-surface px-3.5 py-2.5 text-lg font-semibold tabular-nums text-ink focus:border-brand focus:outline-none"
-                required
-              />
+              <div className="flex flex-1 items-center justify-end gap-1">
+                <span className="text-xl font-semibold text-ink-muted">{currencyInfo.symbol}</span>
+                <input
+                  type="number"
+                  inputMode="decimal"
+                  step="0.01"
+                  min="0.01"
+                  placeholder="0"
+                  value={originalAmount}
+                  onChange={(e) => setOriginalAmount(e.target.value)}
+                  className="w-full bg-transparent text-right text-3xl font-bold tabular-nums text-ink placeholder:text-ink-muted/40 focus:outline-none"
+                  autoFocus={!editingExpense}
+                  required
+                />
+              </div>
             )}
           </div>
+
+          {/* Compact 1-line FX strip (only when foreign currency) */}
+          {originalCurrency !== baseCurrency && (
+            <div className="flex flex-wrap items-center justify-between gap-2 px-1 text-xs text-ink-muted">
+              <div className="flex items-center gap-1.5">
+                <span>1 {originalCurrency} =</span>
+                <input
+                  type="number"
+                  inputMode="decimal"
+                  step="0.000001"
+                  min="0.000001"
+                  value={exchangeRate}
+                  onChange={(e) => {
+                    setExchangeRate(e.target.value);
+                    setFxSource("manual");
+                  }}
+                  className="w-24 rounded-lg border border-line bg-surface px-2 py-0.5 text-xs font-medium tabular-nums text-ink focus:border-brand focus:outline-none"
+                  aria-label="Exchange rate"
+                />
+                <span>{baseCurrency}</span>
+                <button
+                  type="button"
+                  onClick={() => void fetchFxRate(originalCurrency, baseCurrency, expenseDate)}
+                  disabled={fxLoading}
+                  className="rounded p-0.5 text-brand hover:bg-brand-soft"
+                  aria-label="Refresh exchange rate"
+                >
+                  <RefreshCw className={`h-3 w-3 ${fxLoading ? "animate-spin" : ""}`} />
+                </button>
+              </div>
+              <span className="font-semibold tabular-nums text-ink">
+                {preview?.baseCents ? `≈ ${formatMoneyFromCents(preview.baseCents, baseCurrency)}` : ""}
+                {fxSource === "manual" ? " (แก้เอง)" : ""}
+              </span>
+            </div>
+          )}
         </div>
 
-        {/* Multi-Currency FX Snapshot & Manual Override */}
-        {originalCurrency !== baseCurrency && (
-          <div className="rounded-xl border border-line bg-surface-muted p-3 space-y-2">
-            <div className="flex items-center justify-between text-xs">
-              <span className="font-medium text-ink-muted">
-                FX Rate (1 {originalCurrency} → {baseCurrency})
-              </span>
-              <button
-                type="button"
-                onClick={() => void fetchFxRate(originalCurrency, baseCurrency, expenseDate)}
-                disabled={fxLoading}
-                className="inline-flex items-center gap-1 font-medium text-brand hover:underline"
-              >
-                <RefreshCw className={`h-3 w-3 ${fxLoading ? "animate-spin" : ""}`} />
-                {fxSource === "manual" ? "Fetch auto" : "Refresh"}
-              </button>
-            </div>
-            <div className="flex items-center gap-2">
-              <input
-                type="number"
-                inputMode="decimal"
-                step="0.000001"
-                min="0.000001"
-                value={exchangeRate}
-                onChange={(e) => {
-                  setExchangeRate(e.target.value);
-                  setFxSource("manual");
-                }}
-                className="w-36 rounded-lg border border-line bg-surface px-2.5 py-1.5 text-sm font-medium tabular-nums text-ink focus:border-brand focus:outline-none"
-                aria-label="Exchange rate"
-              />
-              <span className="text-xs text-ink-muted">
-                {preview?.baseCents
-                  ? `≈ ${formatMoneyFromCents(preview.baseCents, baseCurrency)}`
-                  : "Enter amount"}
-                {fxSource === "manual" ? " · manual" : fxSource === "cache" ? " · cached ECB" : " · ECB"}
-              </span>
-            </div>
-          </div>
-        )}
-
-        {/* Description */}
-        <div>
-          <label className="mb-1.5 block text-xs font-medium text-ink-muted">Description</label>
+        {/* 2. Description + Single-Row Category Strip */}
+        <div className="space-y-2.5">
           <input
             type="text"
-            placeholder="Dinner, Lawson snacks, MRT..."
+            placeholder="ค่าอะไร? เช่น ข้าวเย็น, กาแฟ, BTS"
             value={description}
             onChange={(e) => setDescription(e.target.value)}
             maxLength={120}
-            className="w-full rounded-xl border border-line bg-surface px-3.5 py-2.5 text-sm text-ink focus:border-brand focus:outline-none"
+            className="w-full rounded-xl border border-line bg-surface px-3.5 py-2.5 text-sm text-ink placeholder:text-ink-muted/70 focus:border-brand focus:outline-none"
             required
           />
-        </div>
 
-        {/* Category Pills */}
-        <div>
-          <label className="mb-1.5 block text-xs font-medium text-ink-muted">Category</label>
-          <div className="flex flex-wrap gap-1.5">
+          <div className="flex gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
             {categories.map((cat) => {
               const active = cat.id === categoryId;
               return (
@@ -557,7 +593,7 @@ export function ExpenseSheet() {
                   key={cat.id}
                   type="button"
                   onClick={() => setCategoryId(cat.id)}
-                  className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium transition-colors ${
+                  className={`inline-flex shrink-0 items-center gap-1 rounded-full border px-2.5 py-1.5 text-xs font-medium transition-colors ${
                     active
                       ? "border-brand bg-brand-soft text-brand"
                       : "border-line bg-surface text-ink-muted hover:text-ink"
@@ -571,311 +607,373 @@ export function ExpenseSheet() {
           </div>
         </div>
 
-        {/* Date & Paid By */}
-        <div className="grid grid-cols-2 gap-3">
-          <div>
-            <label className="mb-1.5 block text-xs font-medium text-ink-muted">Date</label>
-            <input
-              type="date"
-              value={expenseDate}
-              onChange={(e) => setExpenseDate(e.target.value)}
-              className="w-full rounded-xl border border-line bg-surface px-3 py-2 text-sm text-ink focus:border-brand focus:outline-none"
-              required
-            />
-          </div>
-          <div>
-            <label className="mb-1.5 block text-xs font-medium text-ink-muted">Paid by</label>
-            <select
-              value={paidBy}
-              onChange={(e) => setPaidBy(e.target.value)}
-              className="w-full rounded-xl border border-line bg-surface px-3 py-2 text-sm text-ink focus:border-brand focus:outline-none"
-            >
-              {members.map((m) => (
-                <option key={m.id} value={m.id}>
-                  {m.id === me?.id ? `${m.name ?? "Me"} (You)` : (m.name ?? m.email)}
-                </option>
-              ))}
-            </select>
-          </div>
-        </div>
+        {/* 3. Simple Payer + Couple-First Quick Split */}
+        <div className="space-y-2.5 rounded-2xl border border-line bg-surface p-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-1.5 text-xs text-ink-muted">
+              <span>จ่ายโดย</span>
+              <select
+                value={paidBy}
+                onChange={(e) => setPaidBy(e.target.value)}
+                className="rounded-lg border border-line bg-surface-muted px-2 py-1 text-xs font-semibold text-ink focus:border-brand focus:outline-none"
+                aria-label="Paid by"
+              >
+                {members.map((m) => (
+                  <option key={m.id} value={m.id}>
+                    {m.id === me?.id ? "คุณ" : (m.name?.split(" ")[0] ?? m.email)}
+                  </option>
+                ))}
+              </select>
+            </div>
 
-        {/* Split Mode Tabs */}
-        <div>
-          <label className="mb-1.5 block text-xs font-medium text-ink-muted">Split method</label>
-          <div className="grid grid-cols-6 gap-1 rounded-xl bg-surface-muted p-1">
-            {SPLIT_MODES.map((mode) => (
+            <div className="inline-flex rounded-xl bg-surface-muted p-0.5 text-xs">
               <button
-                key={mode.value}
                 type="button"
                 onClick={() => {
-                  setSplitType(mode.value);
-                  if (mode.value === "full_owed") {
-                    const other = members.find((m) => m.id !== paidBy);
-                    setSelectedIds(other ? [other.id] : [paidBy]);
-                  } else if (mode.value === "itemized" && itemRows.length === 0) {
-                    setItemRows([
-                      { id: `it-0-${Date.now()}`, name: "", amount: "", assignedUserIds: members.map((m) => m.id) },
-                    ]);
-                  } else if (selectedIds.length === 0) {
-                    setSelectedIds(members.map((m) => m.id));
-                  }
+                  setSplitType("equal");
+                  setShowCustomSplit(false);
+                  setSelectedIds(members.map((m) => m.id));
                 }}
-                className={`rounded-lg py-1.5 text-[11px] font-medium transition-colors ${
-                  splitType === mode.value
+                className={`rounded-lg px-2.5 py-1 font-medium transition-colors ${
+                  splitType === "equal" && !showCustomSplit
                     ? "bg-surface text-ink shadow-sm"
-                    : "text-ink-muted hover:text-ink"
+                    : "text-ink-muted"
                 }`}
               >
-                {mode.label}
+                หารเท่ากัน
               </button>
-            ))}
-          </div>
-
-          {splitType === "itemized" ? (
-            <div className="mt-2.5 space-y-2.5 rounded-xl border border-line p-3">
-              {itemRows.map((row, idx) => (
-                <div key={row.id} className="space-y-1.5 rounded-lg bg-surface-muted p-2.5">
-                  <div className="flex gap-1.5">
-                    <input
-                      type="text"
-                      placeholder={`Item ${idx + 1} (e.g. Pad Thai)`}
-                      value={row.name}
-                      onChange={(e) =>
-                        setItemRows((prev) =>
-                          prev.map((r) => (r.id === row.id ? { ...r, name: e.target.value } : r))
-                        )
-                      }
-                      className="flex-1 min-w-0 rounded-lg border border-line bg-surface px-2.5 py-1.5 text-xs text-ink"
-                    />
-                    <input
-                      type="number"
-                      inputMode="decimal"
-                      step="0.01"
-                      min="0.01"
-                      placeholder="0.00"
-                      value={row.amount}
-                      onChange={(e) =>
-                        setItemRows((prev) =>
-                          prev.map((r) => (r.id === row.id ? { ...r, amount: e.target.value } : r))
-                        )
-                      }
-                      className="w-24 rounded-lg border border-line bg-surface px-2 py-1.5 text-right text-xs tabular-nums text-ink"
-                    />
-                    {itemRows.length > 1 && (
-                      <button
-                        type="button"
-                        onClick={() => setItemRows((prev) => prev.filter((r) => r.id !== row.id))}
-                        className="rounded-lg p-1.5 text-ink-muted hover:text-owe"
-                        aria-label="Remove item"
-                      >
-                        <Trash2 className="h-3.5 w-3.5" />
-                      </button>
-                    )}
-                  </div>
-                  <div className="flex flex-wrap gap-1">
-                    {members.map((m) => {
-                      const active = row.assignedUserIds.includes(m.id);
-                      return (
-                        <button
-                          key={m.id}
-                          type="button"
-                          onClick={() => toggleItemAssignee(row.id, m.id)}
-                          className={`rounded-full border px-2 py-0.5 text-[10px] font-medium ${
-                            active
-                              ? "border-brand bg-brand-soft text-brand"
-                              : "border-line bg-surface text-ink-muted"
-                          }`}
-                        >
-                          {m.id === me?.id ? "You" : (m.name ?? m.email)}
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-              ))}
-
+              {members.length > 1 && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSplitType("full_owed");
+                    setShowCustomSplit(false);
+                    const other = members.find((m) => m.id !== paidBy);
+                    setSelectedIds(other ? [other.id] : [paidBy]);
+                  }}
+                  className={`rounded-lg px-2.5 py-1 font-medium transition-colors ${
+                    splitType === "full_owed" && !showCustomSplit
+                      ? "bg-surface text-ink shadow-sm"
+                      : "text-ink-muted"
+                  }`}
+                >
+                  จ่ายแทน
+                </button>
+              )}
               <button
                 type="button"
-                onClick={() =>
-                  setItemRows((prev) => [
-                    ...prev,
-                    { id: `it-${Date.now()}-${Math.random()}`, name: "", amount: "", assignedUserIds: members.map((m) => m.id) },
-                  ])
-                }
-                className="inline-flex items-center gap-1 text-xs font-semibold text-brand hover:underline"
+                onClick={() => setShowCustomSplit((v) => !v)}
+                className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 font-medium transition-colors ${
+                  showCustomSplit || (splitType !== "equal" && splitType !== "full_owed")
+                    ? "bg-surface text-brand shadow-sm"
+                    : "text-ink-muted"
+                }`}
               >
-                <Plus className="h-3.5 w-3.5" />
-                Add item
+                <SlidersHorizontal className="h-3 w-3" />
+                กำหนดเอง
               </button>
+            </div>
+          </div>
 
-              <div className="grid grid-cols-2 gap-2 border-t border-line pt-2.5">
-                <div>
-                  <div className="mb-1 flex items-center justify-between text-[11px] text-ink-muted">
-                    <span>Service Charge %</span>
-                    <button
-                      type="button"
-                      onClick={() => setServiceChargePct("10")}
-                      className="text-brand hover:underline"
-                    >
-                      10%
-                    </button>
-                  </div>
-                  <input
-                    type="number"
-                    inputMode="decimal"
-                    step="0.1"
-                    min="0"
-                    max="100"
-                    value={serviceChargePct}
-                    onChange={(e) => setServiceChargePct(e.target.value)}
-                    className="w-full rounded-lg border border-line bg-surface px-2.5 py-1.5 text-xs tabular-nums text-ink"
-                  />
-                </div>
-                <div>
-                  <div className="mb-1 flex items-center justify-between text-[11px] text-ink-muted">
-                    <span>VAT %</span>
-                    <button
-                      type="button"
-                      onClick={() => setVatPct("7")}
-                      className="text-brand hover:underline"
-                    >
-                      7%
-                    </button>
-                  </div>
-                  <input
-                    type="number"
-                    inputMode="decimal"
-                    step="0.1"
-                    min="0"
-                    max="100"
-                    value={vatPct}
-                    onChange={(e) => setVatPct(e.target.value)}
-                    className="w-full rounded-lg border border-line bg-surface px-2.5 py-1.5 text-xs tabular-nums text-ink"
-                  />
-                </div>
+          {/* 1-line summary when using quick split */}
+          {!showCustomSplit && quickSummaryText && (
+            <p className="text-center text-xs font-medium text-brand">{quickSummaryText}</p>
+          )}
+
+          {/* Progressive Disclosure: Advanced Split Modes */}
+          {showCustomSplit && (
+            <div className="space-y-2.5 border-t border-line pt-2.5">
+              <div className="grid grid-cols-5 gap-1 rounded-xl bg-surface-muted p-0.5">
+                {ADVANCED_SPLIT_MODES.map((mode) => (
+                  <button
+                    key={mode.value}
+                    type="button"
+                    onClick={() => {
+                      setSplitType(mode.value);
+                      if (mode.value === "itemized" && itemRows.length === 0) {
+                        setItemRows([
+                          {
+                            id: `it-0-${Date.now()}`,
+                            name: "",
+                            amount: "",
+                            assignedUserIds: members.map((m) => m.id),
+                          },
+                        ]);
+                      } else if (selectedIds.length === 0) {
+                        setSelectedIds(members.map((m) => m.id));
+                      }
+                    }}
+                    className={`rounded-lg py-1 text-[11px] font-medium transition-colors ${
+                      splitType === mode.value
+                        ? "bg-surface text-ink shadow-sm"
+                        : "text-ink-muted hover:text-ink"
+                    }`}
+                  >
+                    {mode.label}
+                  </button>
+                ))}
               </div>
 
-              {preview?.splits && (
-                <div className="space-y-1 border-t border-line pt-2 text-xs">
-                  {preview.splits.map((s) => {
-                    const m = members.find((mem) => mem.id === s.userId);
+              {splitType === "itemized" ? (
+                <div className="space-y-2">
+                  {itemRows.map((row, idx) => (
+                    <div key={row.id} className="space-y-1.5 rounded-xl bg-surface-muted p-2">
+                      <div className="flex gap-1.5">
+                        <input
+                          type="text"
+                          placeholder={`รายการ ${idx + 1}`}
+                          value={row.name}
+                          onChange={(e) =>
+                            setItemRows((prev) =>
+                              prev.map((r) => (r.id === row.id ? { ...r, name: e.target.value } : r))
+                            )
+                          }
+                          className="flex-1 min-w-0 rounded-lg border border-line bg-surface px-2.5 py-1.5 text-xs text-ink"
+                        />
+                        <input
+                          type="number"
+                          inputMode="decimal"
+                          step="0.01"
+                          min="0.01"
+                          placeholder="0.00"
+                          value={row.amount}
+                          onChange={(e) =>
+                            setItemRows((prev) =>
+                              prev.map((r) => (r.id === row.id ? { ...r, amount: e.target.value } : r))
+                            )
+                          }
+                          className="w-20 rounded-lg border border-line bg-surface px-2 py-1.5 text-right text-xs tabular-nums text-ink"
+                        />
+                        {itemRows.length > 1 && (
+                          <button
+                            type="button"
+                            onClick={() => setItemRows((prev) => prev.filter((r) => r.id !== row.id))}
+                            className="rounded-lg p-1 text-ink-muted hover:text-owe"
+                            aria-label="Remove item"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </button>
+                        )}
+                      </div>
+                      <div className="flex flex-wrap gap-1">
+                        {members.map((m) => {
+                          const active = row.assignedUserIds.includes(m.id);
+                          return (
+                            <button
+                              key={m.id}
+                              type="button"
+                              onClick={() => toggleItemAssignee(row.id, m.id)}
+                              className={`rounded-full border px-2 py-0.5 text-[10px] font-medium ${
+                                active
+                                  ? "border-brand bg-brand-soft text-brand"
+                                  : "border-line bg-surface text-ink-muted"
+                              }`}
+                            >
+                              {shortMemberName(m.id)}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  ))}
+
+                  <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setItemRows((prev) => [
+                          ...prev,
+                          {
+                            id: `it-${Date.now()}-${Math.random()}`,
+                            name: "",
+                            amount: "",
+                            assignedUserIds: members.map((m) => m.id),
+                          },
+                        ])
+                      }
+                      className="inline-flex items-center gap-1 text-xs font-semibold text-brand hover:underline"
+                    >
+                      <Plus className="h-3.5 w-3.5" />
+                      เพิ่มรายการ
+                    </button>
+
+                    <div className="flex items-center gap-2 text-[11px] text-ink-muted">
+                      <span>SC</span>
+                      <input
+                        type="number"
+                        inputMode="decimal"
+                        step="0.1"
+                        min="0"
+                        max="100"
+                        value={serviceChargePct}
+                        onChange={(e) => setServiceChargePct(e.target.value)}
+                        className="w-12 rounded-md border border-line bg-surface px-1.5 py-0.5 text-center tabular-nums text-ink"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setServiceChargePct(serviceChargePct === "10" ? "0" : "10")}
+                        className="text-brand hover:underline"
+                      >
+                        10%
+                      </button>
+                      <span className="ml-1">VAT</span>
+                      <input
+                        type="number"
+                        inputMode="decimal"
+                        step="0.1"
+                        min="0"
+                        max="100"
+                        value={vatPct}
+                        onChange={(e) => setVatPct(e.target.value)}
+                        className="w-12 rounded-md border border-line bg-surface px-1.5 py-0.5 text-center tabular-nums text-ink"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setVatPct(vatPct === "7" ? "0" : "7")}
+                        className="text-brand hover:underline"
+                      >
+                        7%
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              ) : (
+                <div className="space-y-1.5">
+                  {members.map((m) => {
+                    const isSelected = selectedIds.includes(m.id);
+                    const splitPreview = preview?.splits?.find((s) => s.userId === m.id);
                     return (
-                      <div key={s.userId} className="flex justify-between text-ink-muted">
-                        <span>{s.userId === me?.id ? "You" : (m?.name ?? "Member")}</span>
-                        <span className="font-semibold tabular-nums text-ink">
-                          {formatMoneyFromCents(s.owedCents, baseCurrency)}
-                        </span>
+                      <div key={m.id} className="flex items-center justify-between gap-2">
+                        <label className="flex items-center gap-2 text-xs text-ink cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={isSelected}
+                            onChange={() => toggleParticipant(m.id)}
+                            className="h-4 w-4 rounded accent-teal-700"
+                          />
+                          <span>{shortMemberName(m.id)}</span>
+                        </label>
+                        <div className="flex items-center gap-2">
+                          {isSelected &&
+                            (splitType === "exact" || splitType === "percentage" || splitType === "shares") && (
+                              <input
+                                type="number"
+                                inputMode="decimal"
+                                step={splitType === "exact" ? "0.01" : "0.1"}
+                                min="0"
+                                placeholder={splitType === "shares" ? "1" : "0"}
+                                value={customValues[m.id] ?? ""}
+                                onChange={(e) =>
+                                  setCustomValues((prev) => ({ ...prev, [m.id]: e.target.value }))
+                                }
+                                className="w-20 rounded-lg border border-line bg-surface px-2 py-1 text-right text-xs tabular-nums text-ink focus:border-brand focus:outline-none"
+                              />
+                            )}
+                          <span className="min-w-[64px] text-right text-xs font-medium tabular-nums text-ink-muted">
+                            {splitPreview
+                              ? formatMoneyFromCents(splitPreview.owedCents, baseCurrency)
+                              : "—"}
+                          </span>
+                        </div>
                       </div>
                     );
                   })}
                 </div>
               )}
-              {preview?.error && <p className="text-xs text-owe">{preview.error}</p>}
-            </div>
-          ) : (
-            <div className="mt-2.5 space-y-2 rounded-xl border border-line p-3">
-              {members.map((m) => {
-                const disabledForFull =
-                  splitType === "full_owed" && m.id === paidBy && members.length > 1;
-                const isSelected = selectedIds.includes(m.id);
-                const splitPreview = preview?.splits?.find((s) => s.userId === m.id);
-                return (
-                  <div
-                    key={m.id}
-                    className={`flex items-center justify-between gap-2 ${disabledForFull ? "opacity-45" : ""}`}
-                  >
-                    <label className="flex items-center gap-2 text-sm text-ink cursor-pointer">
-                      <input
-                        type="checkbox"
-                        checked={isSelected && !disabledForFull}
-                        disabled={disabledForFull}
-                        onChange={() => toggleParticipant(m.id)}
-                        className="h-4 w-4 rounded accent-teal-700"
-                      />
-                      <span className="truncate max-w-[140px]">
-                        {m.id === me?.id ? `${m.name ?? "Me"} (You)` : (m.name ?? m.email)}
-                      </span>
-                    </label>
 
-                    <div className="flex items-center gap-2">
-                      {isSelected &&
-                        !disabledForFull &&
-                        (splitType === "exact" || splitType === "percentage" || splitType === "shares") && (
-                          <input
-                            type="number"
-                            inputMode="decimal"
-                            step={splitType === "exact" ? "0.01" : "0.1"}
-                            min="0"
-                            placeholder={splitType === "shares" ? "1" : "0"}
-                            value={customValues[m.id] ?? ""}
-                            onChange={(e) =>
-                              setCustomValues((prev) => ({ ...prev, [m.id]: e.target.value }))
-                            }
-                            className="w-20 rounded-lg border border-line bg-surface px-2 py-1 text-right text-xs tabular-nums text-ink focus:border-brand focus:outline-none"
-                          />
-                        )}
-                      <span className="min-w-[68px] text-right text-xs font-medium tabular-nums text-ink-muted">
-                        {splitPreview
-                          ? formatMoneyFromCents(splitPreview.owedCents, baseCurrency)
-                          : "—"}
-                      </span>
-                    </div>
-                  </div>
-                );
-              })}
-              {preview?.error && <p className="pt-1 text-xs text-owe">{preview.error}</p>}
+              {preview?.error && <p className="text-xs text-owe">{preview.error}</p>}
             </div>
           )}
         </div>
 
-        {/* Receipt Picker & Note */}
-        <div className="flex items-center justify-between gap-3 rounded-xl border border-line bg-surface-muted px-3 py-2">
-          <div className="min-w-0">
-            <p className="text-xs font-medium text-ink">Receipt photo (optional)</p>
-            <p className="truncate text-[11px] text-ink-muted">
-              {receiptFile ? receiptFile.name : "JPEG, PNG, or WebP (max 2 MB)"}
-            </p>
-          </div>
-          <label className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-lg border border-line bg-surface px-2.5 py-1.5 text-xs font-medium text-ink hover:bg-line/40">
-            <ImagePlus className="h-3.5 w-3.5 text-brand" />
-            {receiptFile ? "Change" : "Choose"}
-            <input
-              type="file"
-              accept="image/jpeg,image/png,image/webp"
-              className="sr-only"
-              onChange={(e) => setReceiptFile(e.target.files?.[0] ?? null)}
-            />
-          </label>
-        </div>
+        {/* 4. Compact Optional Toolbar (Date, Receipt, Note) */}
+        <div className="space-y-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setShowDatePicker((v) => !v)}
+              className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium transition-colors ${
+                expenseDate !== today || showDatePicker
+                  ? "border-brand bg-brand-soft text-brand"
+                  : "border-line bg-surface text-ink-muted hover:text-ink"
+              }`}
+            >
+              <Calendar className="h-3.5 w-3.5" />
+              {expenseDate === today ? "วันนี้" : formatDisplayDate(expenseDate)}
+            </button>
 
-        <div>
-          <label className="mb-1.5 block text-xs font-medium text-ink-muted">Note (optional)</label>
-          <input
-            type="text"
-            placeholder="Paid via YouTrip, split dessert separately..."
-            value={note}
-            onChange={(e) => setNote(e.target.value)}
-            maxLength={500}
-            className="w-full rounded-xl border border-line bg-surface px-3.5 py-2 text-sm text-ink focus:border-brand focus:outline-none"
-          />
+            <label
+              className={`inline-flex cursor-pointer items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium transition-colors ${
+                receiptFile
+                  ? "border-brand bg-brand-soft text-brand"
+                  : "border-line bg-surface text-ink-muted hover:text-ink"
+              }`}
+            >
+              <ImagePlus className="h-3.5 w-3.5" />
+              <span className="max-w-[110px] truncate">
+                {receiptFile ? receiptFile.name : "แนบสลิป"}
+              </span>
+              <input
+                type="file"
+                accept="image/jpeg,image/png,image/webp"
+                className="sr-only"
+                onChange={(e) => setReceiptFile(e.target.files?.[0] ?? null)}
+              />
+            </label>
+
+            <button
+              type="button"
+              onClick={() => setShowNoteInput((v) => !v)}
+              className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium transition-colors ${
+                note.trim() || showNoteInput
+                  ? "border-brand bg-brand-soft text-brand"
+                  : "border-line bg-surface text-ink-muted hover:text-ink"
+              }`}
+            >
+              <FileText className="h-3.5 w-3.5" />
+              โน้ต
+            </button>
+          </div>
+
+          {showDatePicker && (
+            <input
+              type="date"
+              value={expenseDate}
+              onChange={(e) => setExpenseDate(e.target.value)}
+              className="w-full rounded-xl border border-line bg-surface px-3 py-2 text-xs text-ink focus:border-brand focus:outline-none"
+              required
+            />
+          )}
+
+          {showNoteInput && (
+            <input
+              type="text"
+              placeholder="โน้ตสั้นๆ (เช่น จ่ายผ่าน YouTrip)"
+              value={note}
+              onChange={(e) => setNote(e.target.value)}
+              maxLength={500}
+              className="w-full rounded-xl border border-line bg-surface px-3 py-2 text-xs text-ink focus:border-brand focus:outline-none"
+            />
+          )}
         </div>
 
         {error && (
-          <div className="rounded-xl bg-owe-soft px-3.5 py-2.5 text-xs font-medium text-owe">
+          <div className="rounded-xl bg-owe-soft px-3 py-2 text-xs font-medium text-owe">
             {error}
           </div>
         )}
 
+        {/* 5. Primary CTA */}
         <button
           type="submit"
           disabled={submitting}
-          className="w-full rounded-xl bg-brand py-3 text-sm font-semibold text-white hover:bg-brand-hover transition-colors disabled:opacity-60"
+          className="w-full rounded-2xl bg-brand py-3 text-sm font-bold text-white hover:bg-brand-hover transition-colors disabled:opacity-60 tabular-nums"
         >
           {submitting
-            ? "Saving..."
+            ? "กำลังบันทึก..."
             : editingExpense
-              ? "Save Changes"
-              : "Save Expense"}
+              ? `บันทึกการแก้ไข${ctaAmountText}`
+              : `บันทึก${ctaAmountText}`}
         </button>
       </form>
     </ModalShell>

@@ -1,7 +1,8 @@
 import { eq } from "drizzle-orm";
 import { z } from "zod";
 import { getDb } from "@/db";
-import { groups } from "@/db/schema";
+import { groupMembers, groups } from "@/db/schema";
+import { logActivity } from "@/lib/activity";
 import { updateGroupSchema } from "@/lib/validators";
 import { getGroupDetailForUser } from "@/lib/workspace-queries";
 import {
@@ -72,7 +73,55 @@ export async function PATCH(
       });
 
     if (!updated) throw new HttpError(404, "Group not found");
+
+    void logActivity({
+      groupId,
+      actorId: user.id,
+      action: "group_updated",
+      entityType: "group",
+      entityId: groupId,
+      summary: `Updated space settings (${updated.name}, ${updated.defaultCurrency})`,
+    });
+
     return jsonNoStore(updated);
+  } catch (err) {
+    return handleApiError(err);
+  }
+}
+
+export async function DELETE(
+  request: Request,
+  context: { params: Promise<{ groupId: string }> }
+) {
+  try {
+    verifySameOrigin(request);
+    const user = await requireUser();
+    enforceRateLimit(`group:delete:${user.id}`, 20, 60_000);
+
+    const { groupId: rawId } = await context.params;
+    const groupId = uuidParamSchema.parse(rawId);
+    const role = await requireGroupMember(user.id, groupId);
+
+    const db = getDb();
+    const members = await db
+      .select({ userId: groupMembers.userId })
+      .from(groupMembers)
+      .where(eq(groupMembers.groupId, groupId));
+
+    if (role !== "owner" && members.length > 1) {
+      throw new HttpError(403, "Only the space owner can delete this space");
+    }
+
+    const deleted = await db
+      .delete(groups)
+      .where(eq(groups.id, groupId))
+      .returning({ id: groups.id });
+
+    if (deleted.length === 0) {
+      throw new HttpError(404, "Group not found");
+    }
+
+    return jsonNoStore({ id: groupId, deleted: true });
   } catch (err) {
     return handleApiError(err);
   }

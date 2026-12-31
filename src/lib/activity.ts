@@ -10,7 +10,9 @@ export type ActivityAction =
   | "receipt_uploaded"
   | "recurring_created"
   | "recurring_ran"
-  | "member_joined";
+  | "member_joined"
+  | "group_updated"
+  | "member_left";
 
 export async function logActivity(params: {
   groupId: string;

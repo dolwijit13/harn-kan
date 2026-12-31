@@ -51,3 +51,12 @@
 .pt-safe {
   padding-top: max(0.75rem, env(safe-area-inset-top));
 }
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}

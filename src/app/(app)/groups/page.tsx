@@ -1,9 +1,11 @@
 "use client";
 
 import { useState } from "react";
-import { Check, Copy, Plus, Users } from "lucide-react";
+import { Check, Copy, Plus, Settings2, Users } from "lucide-react";
 import { useWorkspace } from "@/components/workspace-provider";
+import { SpaceSettingsDialog } from "@/components/space-settings-dialog";
 import { SUPPORTED_CURRENCIES, formatMoneyFromCents } from "@/lib/currencies";
+import type { GroupSummaryDTO } from "@/lib/types";
 
 export default function GroupsPage() {
   const {
@@ -20,6 +22,7 @@ export default function GroupsPage() {
   const [creating, setCreating] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [editingGroup, setEditingGroup] = useState<GroupSummaryDTO | null>(null);
 
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -90,9 +93,9 @@ export default function GroupsPage() {
                   </p>
                 </button>
 
-                <div className="flex items-center gap-3">
+                <div className="flex items-center gap-2">
                   <span
-                    className={`text-sm font-semibold tabular-nums ${
+                    className={`mr-1 text-sm font-semibold tabular-nums ${
                       g.myNetBalanceCents > 0
                         ? "text-brand"
                         : g.myNetBalanceCents < 0
@@ -108,7 +111,7 @@ export default function GroupsPage() {
                   <button
                     type="button"
                     onClick={() => void copyInvite(g.id, g.inviteCode)}
-                    className="inline-flex items-center gap-1 rounded-xl border border-line bg-surface-muted px-3 py-1.5 text-xs font-medium text-ink hover:bg-line/60 transition-colors"
+                    className="inline-flex items-center gap-1 rounded-xl border border-line bg-surface-muted px-2.5 py-1.5 text-xs font-medium text-ink hover:bg-line/60 transition-colors"
                   >
                     {copiedId === g.id ? (
                       <>
@@ -121,6 +124,15 @@ export default function GroupsPage() {
                         Invite
                       </>
                     )}
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setEditingGroup(g)}
+                    className="inline-flex items-center justify-center rounded-xl border border-line bg-surface-muted p-1.5 text-ink-muted hover:text-ink hover:bg-line/60 transition-colors"
+                    aria-label={`Settings for ${g.name}`}
+                  >
+                    <Settings2 className="h-4 w-4" />
                   </button>
                 </div>
               </div>
@@ -201,6 +213,11 @@ export default function GroupsPage() {
           {creating ? "Creating..." : "Create Space"}
         </button>
       </form>
+
+      <SpaceSettingsDialog
+        group={editingGroup}
+        onClose={() => setEditingGroup(null)}
+      />
     </div>
   );
 }
