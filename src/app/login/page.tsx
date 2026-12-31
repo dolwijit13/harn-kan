@@ -1,3 +1,4 @@
+import Image from "next/image";
 import { redirect } from "next/navigation";
 import { auth, isAuthConfigured, signIn } from "@/lib/auth";
 import { ArrowRightLeft, BarChart3, Globe } from "lucide-react";
@@ -29,9 +30,7 @@ export default async function LoginPage({
     <main className="flex min-h-screen flex-col items-center justify-center bg-canvas px-4 py-12">
       <div className="w-full max-w-sm space-y-6 rounded-2xl border border-line bg-surface p-7">
         <div className="space-y-2 text-center">
-          <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-brand text-lg font-bold text-white">
-            ห
-          </div>
+          <Image src="/icons/icon-192.png" alt="" width={48} height={48} className="mx-auto rounded-2xl" />
           <h1 className="text-xl font-bold tracking-tight text-ink">
             หารกัน
           </h1>
