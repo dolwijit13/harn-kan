@@ -39,7 +39,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   };
 
   return (
-    <div className="min-h-screen bg-canvas text-ink">
+    <div className="bg-canvas text-ink">
       {/* Top Bar */}
       <header className="sticky top-0 z-30 border-b border-line bg-surface/95 backdrop-blur-sm pt-safe">
         {isNavigating && (
