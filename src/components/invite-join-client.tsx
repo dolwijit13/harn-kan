@@ -1,5 +1,6 @@
 "use client";
 
+import Image from "next/image";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { useQueryClient } from "@tanstack/react-query";
@@ -40,9 +41,7 @@ export function InviteJoinClient({ code }: { code: string }) {
   return (
     <main className="flex min-h-screen items-center justify-center bg-canvas px-4">
       <div className="w-full max-w-sm rounded-2xl border border-line bg-surface p-7 text-center space-y-4">
-        <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-brand text-lg font-bold text-white">
-          ห
-        </div>
+        <Image src="/icons/icon-192.png" alt="" width={48} height={48} className="mx-auto rounded-2xl" />
         <div>
           <h1 className="text-lg font-bold text-ink">Join Shared Space</h1>
           <p className="mt-1 text-sm text-ink-muted">

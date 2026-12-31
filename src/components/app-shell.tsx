@@ -1,5 +1,6 @@
 "use client";
 
+import Image from "next/image";
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -55,9 +56,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               onClick={() => handleNavClick("/")}
               className="flex items-center gap-2 shrink-0"
             >
-              <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-brand text-sm font-bold text-white">
-                ห
-              </span>
+              <Image src="/icons/icon-192.png" alt="" width={32} height={32} className="rounded-lg" />
               <span className="hidden text-sm font-bold tracking-tight sm:inline">
                 หารกัน
               </span>
