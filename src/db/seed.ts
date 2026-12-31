@@ -1,3 +1,4 @@
+import fs from "fs";
 import { getDb, type AppDatabase } from "./index";
 import { categories } from "./schema";
 
@@ -41,6 +42,9 @@ const isDirectCli =
   process.argv[1].endsWith("seed.ts");
 
 if (isDirectCli) {
+  if (!process.env.DATABASE_URL && fs.existsSync(".env.local")) {
+    process.loadEnvFile?.(".env.local");
+  }
   ensureDefaultCategories()
     .then(() => {
       console.log("Seeded default categories successfully.");
