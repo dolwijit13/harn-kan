@@ -34,7 +34,7 @@ export default function RootLayout({
 }) {
   return (
     <html lang="th" suppressHydrationWarning>
-      <body className="min-h-screen font-sans antialiased bg-canvas text-ink">
+      <body className="font-sans antialiased bg-canvas text-ink">
         <Providers>{children}</Providers>
       </body>
     </html>
