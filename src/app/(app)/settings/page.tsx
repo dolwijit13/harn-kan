@@ -191,12 +191,12 @@ export default function SettingsPage() {
   };
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       <form onSubmit={handleSave} className="space-y-2">
         <h1 className="hk-heading">{t("โปรไฟล์", "Profile")}</h1>
-        <div className="space-y-4 rounded-xl bg-surface p-4">
-          <div>
-            <label htmlFor="display-name" className="hk-label">
+        <div className="space-y-2 rounded-xl bg-surface p-3.5">
+          <div className="flex items-center gap-3">
+            <label htmlFor="display-name" className="w-32 shrink-0 text-[15px]">
               {t("ชื่อเล่น", "Nickname")}
             </label>
             <input
@@ -210,9 +210,9 @@ export default function SettingsPage() {
               required
             />
           </div>
-          <div>
-            <label htmlFor="default-currency" className="hk-label">
-              {t("สกุลเงินที่ใช้ตอนเพิ่มรายการ", "Currency for new expenses")}
+          <div className="flex items-center gap-3">
+            <label htmlFor="default-currency" className="w-32 shrink-0 text-[15px] leading-snug">
+              {t("สกุลเงินรายการใหม่", "Currency for new expenses")}
             </label>
             <select
               id="default-currency"
@@ -246,50 +246,70 @@ export default function SettingsPage() {
       </form>
 
       <section className="space-y-2">
-        <h2 className="hk-heading">{t("แจ้งเตือน", "Notifications")}</h2>
-        <div className="flex items-center justify-between gap-3 rounded-xl bg-surface p-4">
-          <p className="text-[15px] leading-snug" role="status">
-            {pushNote ??
-              (!pushSupported
-                ? t(
-                    "เบราว์เซอร์นี้ยังรับแจ้งเตือนไม่ได้ บน iPhone ให้เพิ่มแอปลงหน้าจอโฮมก่อน",
-                    "This browser can't get notifications. On iPhone, add the app to the home screen first"
-                  )
-                : pushConfigured === false
-                  ? t("เซิร์ฟเวอร์ยังไม่ได้ตั้งค่าแจ้งเตือน", "The server has no notifications set up")
-                  : t(
-                      "แจ้งเมื่อมีคนเพิ่ม แก้ ลบรายการ หรือโอนเงิน",
-                      "Get a message when someone adds, edits or deletes an expense, or records a transfer"
-                    ))}
-          </p>
-          {pushSupported && pushConfigured && (
-            <button
-              type="button"
-              onClick={() => void handleTogglePush()}
-              disabled={pushBusy}
-              className={`hk-btn shrink-0 ${pushSubscribed ? "hk-btn-plain" : "hk-btn-primary"}`}
-            >
-              {pushBusy
-                ? t("รอสักครู่", "One moment")
-                : pushSubscribed
-                  ? t("ปิดแจ้งเตือน", "Turn off")
-                  : t("เปิดแจ้งเตือน", "Turn on")}
-            </button>
-          )}
+        <div className="hk-list">
+          <div className="justify-between">
+            <div>
+              <h2>{t("แจ้งเตือน", "Notifications")}</h2>
+              <p className="text-[13px] leading-snug text-ink-muted" role="status">
+                {pushNote ??
+                  (!pushSupported
+                    ? t(
+                        "เบราว์เซอร์นี้ยังรับแจ้งเตือนไม่ได้ บน iPhone ให้เพิ่มแอปลงหน้าจอโฮมก่อน",
+                        "This browser can't get notifications. On iPhone, add the app to the home screen first"
+                      )
+                    : pushConfigured === false
+                      ? t("เซิร์ฟเวอร์ยังไม่ได้ตั้งค่าแจ้งเตือน", "The server has no notifications set up")
+                      : t(
+                          "แจ้งเมื่อมีคนเพิ่ม แก้ ลบรายการ หรือโอนเงิน",
+                          "Get a message when someone adds, edits or deletes an expense, or records a transfer"
+                        ))}
+              </p>
+            </div>
+            {pushSupported && pushConfigured && (
+              <button
+                type="button"
+                onClick={() => void handleTogglePush()}
+                disabled={pushBusy}
+                className={`hk-btn shrink-0 ${pushSubscribed ? "hk-btn-plain" : "hk-btn-primary"}`}
+              >
+                {pushBusy
+                  ? t("รอสักครู่", "One moment")
+                  : pushSubscribed
+                    ? t("ปิดแจ้งเตือน", "Turn off")
+                    : t("เปิดแจ้งเตือน", "Turn on")}
+              </button>
+            )}
+          </div>
+          <div className="justify-between">
+            <h2>{t("ภาษา", "Language")}</h2>
+            <div className="w-56">
+              <SegmentedControl
+                label={t("ภาษา", "Language")}
+                options={[
+                  { value: "th", label: "ไทย" },
+                  { value: "en", label: "English" },
+                ]}
+                value={language}
+                onChange={(next) => void handleLanguageChange(next)}
+              />
+            </div>
+          </div>
+          <div className="justify-between">
+            <h2>{t("ธีม", "Theme")}</h2>
+            <div className="w-56">
+              <SegmentedControl
+                label={t("ธีม", "Theme")}
+                options={[
+                  { value: "light", label: t("สว่าง", "Light") },
+                  { value: "dark", label: t("มืด", "Dark") },
+                  { value: "system", label: t("ตามเครื่อง", "Device") },
+                ]}
+                value={mounted ? theme : undefined}
+                onChange={setTheme}
+              />
+            </div>
+          </div>
         </div>
-      </section>
-
-      <section className="space-y-2">
-        <h2 className="hk-heading">{t("ภาษา", "Language")}</h2>
-        <SegmentedControl
-          label={t("ภาษา", "Language")}
-          options={[
-            { value: "th", label: "ไทย" },
-            { value: "en", label: "English" },
-          ]}
-          value={language}
-          onChange={(next) => void handleLanguageChange(next)}
-        />
         {languageFailed && (
           <p className="hk-error" role="alert">
             {t("เปลี่ยนภาษาไม่สำเร็จ ลองใหม่อีกครั้ง", "Couldn't finish changing the language. Try again")}
@@ -297,21 +317,7 @@ export default function SettingsPage() {
         )}
       </section>
 
-      <section className="space-y-2">
-        <h2 className="hk-heading">{t("ธีม", "Theme")}</h2>
-        <SegmentedControl
-          label={t("ธีม", "Theme")}
-          options={[
-            { value: "light", label: t("สว่าง", "Light") },
-            { value: "dark", label: t("มืด", "Dark") },
-            { value: "system", label: t("ตามเครื่อง", "Device") },
-          ]}
-          value={mounted ? theme : undefined}
-          onChange={setTheme}
-        />
-      </section>
-
-      <section className="space-y-2">
+      <section className="space-y-2 [@media(display-mode:standalone)]:hidden">
         <h2 className="hk-heading">{t("เพิ่มลงหน้าจอโฮม", "Add to home screen")}</h2>
         <dl className="hk-list">
           <div>

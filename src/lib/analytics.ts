@@ -42,21 +42,20 @@ export interface MonthlyTrendItem {
 
 export interface MonthlyAnalyticsResult {
   month: string;
-  previousMonth: string;
   totalHouseholdCents: number;
   totalHouseholdAmount: string;
   myShareCents: number;
   myShareAmount: string;
-  partnerShareCents: number;
-  partnerShareAmount: string;
   myPaidCents: number;
   myPaidAmount: string;
-  previousMonthTotalCents: number;
-  previousMonthTotalAmount: string;
-  momChangePercent: number | null;
   expenseCount: number;
   categoryBreakdown: CategoryBreakdownItem[];
   monthlyTrend: MonthlyTrendItem[];
+}
+
+/** Returns the change from `previous` to `current` in whole percent, or null when `previous` is 0. */
+export function percentChange(current: number, previous: number): number | null {
+  return previous === 0 ? null : Math.round(((current - previous) / previous) * 100);
 }
 
 /**
@@ -70,15 +69,12 @@ export function computeMonthlyAnalytics(params: {
   trendMonths?: 6 | 12;
 }): MonthlyAnalyticsResult {
   const { expenses, currentUserId, month, trendMonths = 6 } = params;
-  const previousMonth = shiftMonth(month, -1);
 
   const activeExpenses = expenses.filter((e) => e.deletedAt === null);
 
   let totalHouseholdCents = 0;
   let myShareCents = 0;
-  let partnerShareCents = 0;
   let myPaidCents = 0;
-  let previousMonthTotalCents = 0;
   let expenseCount = 0;
 
   const categoryMap = new Map<
@@ -115,16 +111,11 @@ export function computeMonthlyAnalytics(params: {
       trendBucket.myShareCents += expMyShareCents;
     }
 
-    if (expMonth === previousMonth) {
-      previousMonthTotalCents += expTotalCents;
-    }
-
     if (expMonth !== month) continue;
 
     expenseCount += 1;
     totalHouseholdCents += expTotalCents;
     myShareCents += expMyShareCents;
-    partnerShareCents += Math.max(0, expTotalCents - expMyShareCents);
     if (exp.paidBy === currentUserId) {
       myPaidCents += expTotalCents;
     }
@@ -147,13 +138,6 @@ export function computeMonthlyAnalytics(params: {
       });
     }
   }
-
-  const momChangePercent =
-    previousMonthTotalCents === 0
-      ? null
-      : Math.round(
-          ((totalHouseholdCents - previousMonthTotalCents) / previousMonthTotalCents) * 1000
-        ) / 10;
 
   const categoryBreakdown: CategoryBreakdownItem[] = [...categoryMap.values()]
     .sort((a, b) => b.totalCents - a.totalCents)
@@ -182,18 +166,12 @@ export function computeMonthlyAnalytics(params: {
 
   return {
     month,
-    previousMonth,
     totalHouseholdCents,
     totalHouseholdAmount: centsToDecimal(totalHouseholdCents),
     myShareCents,
     myShareAmount: centsToDecimal(myShareCents),
-    partnerShareCents,
-    partnerShareAmount: centsToDecimal(partnerShareCents),
     myPaidCents,
     myPaidAmount: centsToDecimal(myPaidCents),
-    previousMonthTotalCents,
-    previousMonthTotalAmount: centsToDecimal(previousMonthTotalCents),
-    momChangePercent,
     expenseCount,
     categoryBreakdown,
     monthlyTrend,
