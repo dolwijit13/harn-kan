@@ -1,17 +1,20 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { X } from "lucide-react";
+import { ChevronLeft, X } from "lucide-react";
 
 export function ModalShell({
   open,
   onClose,
+  onBack,
   title,
   children,
   wide,
 }: {
   open: boolean;
   onClose: () => void;
+  /** Shows a back arrow in place of the close button. */
+  onBack?: () => void;
   title: string;
   children: React.ReactNode;
   wide?: boolean;
@@ -69,15 +72,29 @@ export function ModalShell({
           <div className="h-1 w-10 rounded-full bg-line" />
         </div>
         <div className="sticky top-0 z-10 flex items-center justify-between border-b border-line bg-surface px-5 py-3">
+          {onBack && (
+            <button
+              type="button"
+              onClick={onBack}
+              className="-ml-1.5 rounded-full p-1.5 text-ink-muted hover:bg-surface-muted hover:text-ink transition-colors"
+              aria-label="Back"
+            >
+              <ChevronLeft className="h-5 w-5" />
+            </button>
+          )}
           <h2 className="text-base font-semibold text-ink">{title}</h2>
-          <button
-            type="button"
-            onClick={onClose}
-            className="rounded-full p-1.5 text-ink-muted hover:bg-surface-muted hover:text-ink transition-colors"
-            aria-label="Close"
-          >
-            <X className="h-5 w-5" />
-          </button>
+          {onBack ? (
+            <span className="w-8" />
+          ) : (
+            <button
+              type="button"
+              onClick={onClose}
+              className="rounded-full p-1.5 text-ink-muted hover:bg-surface-muted hover:text-ink transition-colors"
+              aria-label="Close"
+            >
+              <X className="h-5 w-5" />
+            </button>
+          )}
         </div>
         <div className="p-5 pb-safe">{children}</div>
       </div>

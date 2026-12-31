@@ -1,17 +1,20 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import {
-  ChevronDown,
-  FileText,
-  ImagePlus,
-  Plus,
-  RefreshCw,
-  SlidersHorizontal,
-  Trash2,
-} from "lucide-react";
+import { ChevronDown, FileText, ImagePlus, RefreshCw } from "lucide-react";
 import { ModalShell } from "./modal-shell";
 import { CategoryIcon } from "./category-icon";
+import {
+  getPairLabel,
+  getPairOptions,
+  ItemizedEditor,
+  PairView,
+  PayerView,
+  spaceLatin,
+  SplitView,
+  type DraftItemRow,
+  type PairOption,
+} from "./expense-split-views";
 import { useWorkspace } from "./workspace-provider";
 import {
   SUPPORTED_CURRENCIES,
@@ -30,41 +33,45 @@ import { getTodayDateString } from "@/lib/utils";
 import type { SplitType } from "@/db/schema";
 import type { ExpenseDTO, GroupDetailDTO, MeDTO } from "@/lib/types";
 
-const ADVANCED_SPLIT_MODES: Array<{ value: SplitType; label: string }> = [
-  { value: "equal", label: "หารเท่ากัน" },
-  { value: "exact", label: "ระบุยอด" },
-  { value: "percentage", label: "%" },
-  { value: "shares", label: "สัดส่วน" },
-  { value: "itemized", label: "แยกรายการ" },
-];
+type SheetView = "main" | "category" | "pair" | "payer" | "split";
 
-interface DraftItemRow {
-  id: string;
-  name: string;
-  amount: string;
-  assignedUserIds: string[];
-}
+const VIEW_TITLES: Record<Exclude<SheetView, "main">, string> = {
+  category: "หมวดหมู่",
+  pair: "ใครจ่าย หารยังไง",
+  payer: "ใครจ่าย",
+  split: "หารยังไง",
+};
+
+const PILL_CLASS =
+  "inline-flex h-11 items-center gap-1 rounded-xl bg-brand-soft px-3.5 text-base font-semibold text-brand";
 
 export function ExpenseSheet() {
   const { me, activeGroup, expenseSheetOpen, editingExpense, closeExpenseSheet } = useWorkspace();
+  const [view, setView] = useState<SheetView>("main");
+  const mainTitle = editingExpense ? "แก้ไขรายการ" : "เพิ่มรายการ";
 
   return (
     <ModalShell
       open={expenseSheetOpen}
       onClose={closeExpenseSheet}
-      title={editingExpense ? "แก้ไขรายการ" : "เพิ่มรายการ"}
+      onBack={view === "main" ? undefined : () => setView("main")}
+      title={view === "main" ? mainTitle : VIEW_TITLES[view]}
       wide
     >
-      {me && activeGroup ? (
-        <ExpenseForm
-          key={`${activeGroup.id}:${editingExpense?.id ?? "new"}`}
-          me={me}
-          activeGroup={activeGroup}
-          editingExpense={editingExpense}
-        />
-      ) : (
-        <div className="h-64 animate-pulse rounded-2xl bg-surface-muted" />
-      )}
+      <div className="flex min-h-[27rem] flex-col">
+        {me && activeGroup ? (
+          <ExpenseForm
+            key={`${activeGroup.id}:${editingExpense?.id ?? "new"}`}
+            me={me}
+            activeGroup={activeGroup}
+            editingExpense={editingExpense}
+            view={view}
+            onViewChange={setView}
+          />
+        ) : (
+          <div className="h-64 animate-pulse rounded-2xl bg-surface-muted" />
+        )}
+      </div>
     </ModalShell>
   );
 }
@@ -86,13 +93,21 @@ function ExpenseForm({
   me,
   activeGroup,
   editingExpense,
+  view,
+  onViewChange,
 }: {
   me: MeDTO;
   activeGroup: GroupDetailDTO;
   editingExpense: ExpenseDTO | null;
+  view: SheetView;
+  onViewChange: (view: SheetView) => void;
 }) {
   const { closeExpenseSheet, invalidateWorkspace } = useWorkspace();
-  const { members, categories, defaultCurrency: baseCurrency } = activeGroup;
+  const { categories, defaultCurrency: baseCurrency } = activeGroup;
+  const members = useMemo(
+    () => [...activeGroup.members].sort((a, b) => Number(b.id === me.id) - Number(a.id === me.id)),
+    [activeGroup.members, me.id]
+  );
   const itemized = editingExpense?.itemizedData;
 
   const [description, setDescription] = useState(editingExpense?.description ?? "");
@@ -105,16 +120,18 @@ function ExpenseForm({
   const [fxLoading, setFxLoading] = useState(false);
   const fxLookup = useRef(0);
   const [paidBy, setPaidBy] = useState(editingExpense?.paidBy ?? me.id);
-  const [splitType, setSplitType] = useState<SplitType>(editingExpense?.splitType ?? "equal");
-  const [showCustomSplit, setShowCustomSplit] = useState(
-    splitType !== "equal" && splitType !== "full_owed"
+  const pairOptions = useMemo(() => getPairOptions(members, me.id), [members, me.id]);
+  // In a larger space, an equal split without the payer gives the same amounts as full_owed.
+  const [splitType, setSplitType] = useState<SplitType>(
+    !editingExpense || (editingExpense.splitType === "full_owed" && pairOptions.length === 0)
+      ? "equal"
+      : editingExpense.splitType
   );
   const [categoryId, setCategoryId] = useState(
     editingExpense?.categoryId ??
       (categories.find((c) => c.slug === "other") ?? categories[0])?.id ??
       ""
   );
-  const [showCategoryPicker, setShowCategoryPicker] = useState(false);
   const [expenseDate, setExpenseDate] = useState(
     editingExpense?.expenseDate ?? getTodayDateString()
   );
@@ -137,6 +154,8 @@ function ExpenseForm({
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  useEffect(() => onViewChange("main"), [onViewChange]);
+
   /** Sets the rate and drops the result of any lookup still running. */
   const applyRate = (rate: string, source: typeof fxSource) => {
     fxLookup.current += 1;
@@ -149,7 +168,6 @@ function ExpenseForm({
     applyRate("", "manual");
     const lookup = fxLookup.current;
     setFxLoading(true);
-    setError(null);
     try {
       const params = new URLSearchParams({ from, to, date });
       const res = await fetch(`/api/fx?${params.toString()}`, { cache: "no-store" });
@@ -159,7 +177,6 @@ function ExpenseForm({
     } catch {
       if (lookup !== fxLookup.current) return;
       applyRate("", "manual");
-      setError("ดึงเรทไม่สำเร็จ ใส่เองได้เลย");
     }
   };
 
@@ -180,19 +197,37 @@ function ExpenseForm({
 
   const hasRate = Number(exchangeRate) > 0;
 
+  const nameOf = (userId: string) => {
+    if (userId === me.id) return "คุณ";
+    const found = members.find((m) => m.id === userId);
+    return found?.name?.split(" ")[0] ?? found?.email ?? "สมาชิก";
+  };
+
+  const participants = useMemo(
+    () =>
+      members
+        .filter((m) => selectedIds.includes(m.id))
+        .filter((m) => splitType !== "full_owed" || m.id !== paidBy)
+        .map((m) => ({
+          userId: m.id,
+          value:
+            splitType === "exact" || splitType === "percentage"
+              ? customValues[m.id] || "0"
+              : splitType === "shares"
+                ? customValues[m.id] || "1"
+                : undefined,
+        })),
+    [members, selectedIds, splitType, paidBy, customValues]
+  );
+
   const preview = useMemo(() => {
+    const empty = { baseCents: 0, origTotalCents: 0, splits: null, error: null };
     try {
       if (splitType === "itemized") {
-        const validItems = itemRows.filter((it) => it.amount && Number(it.amount) > 0);
-        if (validItems.length === 0) {
-          return { baseCents: 0, origTotalCents: 0, splits: null, error: "ใส่ราคารายการเพื่อดูยอดหาร" };
-        }
+        const validItems = itemRows.filter((it) => Number(it.amount) > 0);
+        if (validItems.length === 0) return { ...empty, error: "ใส่ราคารายการเพื่อดูยอดหาร" };
         const res = calculateItemizedSplits({
-          items: validItems.map((it) => ({
-            name: it.name.trim() || "Item",
-            amount: it.amount,
-            assignedUserIds: it.assignedUserIds,
-          })),
+          items: validItems.map((it) => ({ ...it, name: it.name.trim() || "Item" })),
           serviceChargePct: serviceChargePct || "0",
           vatPct: vatPct || "0",
           exchangeRate: hasRate ? exchangeRate : "1",
@@ -206,51 +241,36 @@ function ExpenseForm({
         };
       }
 
-      if (!originalAmount || Number(originalAmount) <= 0) return null;
-      const origCents = decimalToCents(originalAmount);
-      if (!hasRate) return { baseCents: 0, origTotalCents: origCents, splits: null, error: null };
-      const baseCents = convertToBaseCents(origCents, exchangeRate);
+      if (!(Number(originalAmount) > 0)) return empty;
+      const origTotalCents = decimalToCents(originalAmount);
+      if (!hasRate) return { ...empty, origTotalCents };
+      const baseCents = convertToBaseCents(origTotalCents, exchangeRate);
 
-      const activeParticipants =
-        splitType === "full_owed"
-          ? members
-              .filter((m) =>
-                selectedIds.length > 0 ? selectedIds.includes(m.id) && m.id !== paidBy : m.id !== paidBy
-              )
-              .map((m) => ({ userId: m.id }))
-          : members
-              .filter((m) => selectedIds.includes(m.id))
-              .map((m) => ({
-                userId: m.id,
-                value:
-                  splitType === "exact"
-                    ? customValues[m.id] || "0"
-                    : splitType === "percentage"
-                      ? customValues[m.id] || "0"
-                      : splitType === "shares"
-                        ? customValues[m.id] || "1"
-                        : undefined,
-              }));
-
-      if (activeParticipants.length === 0) {
-        return { baseCents, origTotalCents: origCents, splits: null, error: "เลือกคนที่จะหารอย่างน้อย 1 คน" };
+      let splitError: string | null = null;
+      if (splitType === "exact") {
+        const leftCents =
+          baseCents - participants.reduce((sum, p) => sum + decimalToCents(p.value ?? "0"), 0);
+        const left = formatMoneyFromCents(Math.abs(leftCents), baseCurrency);
+        if (leftCents !== 0) splitError = leftCents > 0 ? `เหลืออีก ${left}` : `เกินมา ${left}`;
+      } else if (splitType === "percentage") {
+        const total = Number(participants.reduce((sum, p) => sum + Number(p.value), 0).toFixed(4));
+        if (total !== 100) splitError = `รวม ${total}% ต้องครบ 100%`;
       }
+      if (splitError) return { baseCents, origTotalCents, splits: null, error: splitError };
 
-      const splits = calculateSplits({
-        baseAmountCents: baseCents,
-        splitType,
-        participants: activeParticipants,
-        paidByUserId: paidBy,
-      });
-
-      return { baseCents, origTotalCents: origCents, splits, error: null };
-    } catch (e) {
       return {
-        baseCents: 0,
-        origTotalCents: 0,
-        splits: null,
-        error: e instanceof Error ? e.message : "ยอดหารไม่ถูกต้อง",
+        baseCents,
+        origTotalCents,
+        splits: calculateSplits({
+          baseAmountCents: baseCents,
+          splitType,
+          participants,
+          paidByUserId: paidBy,
+        }),
+        error: null,
       };
+    } catch (e) {
+      return { ...empty, error: e instanceof Error ? e.message : "ยอดหารไม่ถูกต้อง" };
     }
   }, [
     splitType,
@@ -260,61 +280,73 @@ function ExpenseForm({
     originalAmount,
     hasRate,
     exchangeRate,
-    members,
-    selectedIds,
-    customValues,
+    baseCurrency,
+    participants,
     paidBy,
   ]);
 
-  const toggleParticipant = (userId: string) => {
-    if (splitType === "full_owed") {
-      setPickedIds([userId]);
-      return;
+  const splitsEqually = splitType === "equal" || splitType === "full_owed";
+  const selectedPair = pairOptions.find(
+    (o) =>
+      splitsEqually &&
+      o.payerId === paidBy &&
+      (o.splitType === "equal"
+        ? participants.length === 2
+        : participants.length === 1 && participants[0].userId === o.otherId)
+  );
+
+  const splitLabel = (() => {
+    switch (splitType) {
+      case "exact":
+        return "ระบุยอด";
+      case "percentage":
+        return "หารเป็น %";
+      case "shares":
+        return "หารตามสัดส่วน";
+      case "itemized":
+        return "แยกรายการ";
+      case "equal":
+      case "full_owed":
+        if (participants.length === members.length) return "หารเท่ากัน";
+        return participants.length === 1
+          ? spaceLatin(`${nameOf(participants[0].userId)}ออกทั้งหมด`)
+          : `หาร ${participants.length} คน`;
     }
+  })();
+
+  const summary = (() => {
+    if (!splitsEqually || !preview.splits) return null;
+    const [first] = preview.splits;
+    const amount = formatMoneyFromCents(first.owedCents, baseCurrency);
+    if (preview.splits.length > 1) return `คนละ ${amount}`;
+    return first.userId === paidBy
+      ? "ไม่มีใครค้าง"
+      : spaceLatin(`${nameOf(first.userId)}ค้าง${nameOf(paidBy)} ${amount}`);
+  })();
+
+  const changeSplitType = (next: SplitType) => {
+    // The itemized total becomes the amount, so leaving the itemized tab doesn't lose it.
+    if (splitType === "itemized" && next !== "itemized" && preview.origTotalCents > 0) {
+      setOriginalAmount(centsToDecimal(preview.origTotalCents));
+    }
+    setSplitType(next);
+  };
+
+  const selectPair = (option: PairOption) => {
+    setPaidBy(option.payerId);
+    changeSplitType(option.splitType);
+    setPickedIds(
+      option.splitType === "equal" ? [option.payerId, option.otherId] : [option.otherId]
+    );
+    onViewChange("main");
+  };
+
+  const toggleParticipant = (userId: string) => {
     const next = selectedIds.includes(userId)
       ? selectedIds.filter((id) => id !== userId)
       : [...selectedIds, userId];
     if (next.length > 0) setPickedIds(next);
   };
-
-  const toggleItemAssignee = (rowId: string, userId: string) => {
-    setItemRows((prev) =>
-      prev.map((row) => {
-        if (row.id !== rowId) return row;
-        const exists = row.assignedUserIds.includes(userId);
-        if (exists && row.assignedUserIds.length === 1) return row;
-        return {
-          ...row,
-          assignedUserIds: exists
-            ? row.assignedUserIds.filter((id) => id !== userId)
-            : [...row.assignedUserIds, userId],
-        };
-      })
-    );
-  };
-
-  const shortMemberName = (userId: string) => {
-    if (userId === me.id) return "คุณ";
-    const found = members.find((m) => m.id === userId);
-    return found?.name?.split(" ")[0] ?? found?.email ?? "สมาชิก";
-  };
-
-  const quickSummaryText = useMemo(() => {
-    if (!preview?.splits || preview.splits.length === 0) return null;
-    if (splitType === "equal") {
-      const count = preview.splits.length;
-      const perPerson = preview.splits[0].owedCents;
-      return count === 1
-        ? `ลงเต็ม ${formatMoneyFromCents(perPerson, baseCurrency)}`
-        : `คนละ ${formatMoneyFromCents(perPerson, baseCurrency)}`;
-    }
-    if (splitType === "full_owed") {
-      const target = preview.splits[0];
-      return `${shortMemberName(target.userId)}ค้าง ${formatMoneyFromCents(target.owedCents, baseCurrency)}`;
-    }
-    return null;
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [preview, splitType, baseCurrency, members, me.id]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -338,79 +370,40 @@ function ExpenseForm({
     // Always stamp today's date automatically for new expenses.
     const finalDate = editingExpense ? expenseDate : getTodayDateString();
 
-    let finalOriginalAmount: string;
-    let activeParticipants: Array<{ userId: string; value?: string }>;
-    let itemizedPayload:
-      | { items: Array<{ name: string; amount: string; assignedUserIds: string[] }>; serviceChargePct: string; vatPct: string }
-      | null = null;
-
-    if (splitType === "itemized") {
-      const cleaned = itemRows
-        .filter((r) => r.amount && Number(r.amount) > 0)
-        .map((r) => ({
-          name: r.name.trim() || "Item",
-          amount: centsToDecimal(decimalToCents(r.amount)),
-          assignedUserIds: r.assignedUserIds,
-        }));
-      if (cleaned.length === 0) {
-        setError("เพิ่มอย่างน้อย 1 รายการ");
-        return;
-      }
-      itemizedPayload = {
-        items: cleaned,
-        serviceChargePct: serviceChargePct || "0",
-        vatPct: vatPct || "0",
-      };
-      finalOriginalAmount = centsToDecimal(preview?.origTotalCents ?? 0);
-      if (!preview?.origTotalCents || preview.origTotalCents <= 0) {
-        setError(preview?.error ?? "ยอดรายการไม่ถูกต้อง");
-        return;
-      }
-      const uniqueAssignees = Array.from(new Set(cleaned.flatMap((i) => i.assignedUserIds)));
-      activeParticipants = uniqueAssignees.map((userId) => ({ userId }));
-    } else {
-      if (!originalAmount || Number(originalAmount) <= 0) {
-        setError("กรุณาใส่จำนวนเงิน");
-        return;
-      }
-      finalOriginalAmount = centsToDecimal(decimalToCents(originalAmount));
-      activeParticipants =
-        splitType === "full_owed"
-          ? members
-              .filter((m) =>
-                selectedIds.length > 0 ? selectedIds.includes(m.id) && m.id !== paidBy : m.id !== paidBy
-              )
-              .map((m) => ({ userId: m.id }))
-          : members
-              .filter((m) => selectedIds.includes(m.id))
-              .map((m) => ({
-                userId: m.id,
-                value:
-                  splitType === "exact"
-                    ? customValues[m.id] || "0"
-                    : splitType === "percentage"
-                      ? customValues[m.id] || "0"
-                      : splitType === "shares"
-                        ? customValues[m.id] || "1"
-                        : undefined,
-              }));
-      if (activeParticipants.length === 0) {
-        setError("เลือกคนที่จะหารอย่างน้อย 1 คน");
-        return;
-      }
+    if (splitType !== "itemized" && !(Number(originalAmount) > 0)) {
+      setError("กรุณาใส่จำนวนเงิน");
+      return;
     }
-
     if (!hasRate) {
       setError(fxLoading ? "กำลังดึงเรท รอสักครู่" : "กรุณาใส่เรท");
       return;
     }
+    if (!preview.splits) {
+      onViewChange("split");
+      return;
+    }
+
+    const itemizedData =
+      splitType === "itemized"
+        ? {
+            items: itemRows
+              .filter((r) => Number(r.amount) > 0)
+              .map((r) => ({
+                name: r.name.trim() || "Item",
+                amount: centsToDecimal(decimalToCents(r.amount)),
+                assignedUserIds: r.assignedUserIds,
+              })),
+            serviceChargePct: serviceChargePct || "0",
+            vatPct: vatPct || "0",
+          }
+        : null;
 
     setSubmitting(true);
     try {
       const payload = {
         ...(editingExpense ? {} : { groupId: activeGroup.id }),
         description: description.trim(),
-        originalAmount: finalOriginalAmount,
+        originalAmount: centsToDecimal(preview.origTotalCents),
         originalCurrency,
         exchangeRate,
         paidBy,
@@ -418,8 +411,10 @@ function ExpenseForm({
         categoryId: effectiveCategoryId,
         expenseDate: finalDate,
         note: note.trim() || null,
-        participants: activeParticipants,
-        itemizedData: itemizedPayload,
+        participants: itemizedData
+          ? preview.splits.map((s) => ({ userId: s.userId }))
+          : participants,
+        itemizedData,
       };
 
       const url = editingExpense ? `/api/expenses/${editingExpense.id}` : "/api/expenses";
@@ -468,121 +463,174 @@ function ExpenseForm({
     null;
 
   const currencyInfo = getCurrencyInfo(originalCurrency);
-  const displayCents = splitType === "itemized" ? (preview?.origTotalCents ?? 0) : 0;
-  const ctaAmountText =
-    preview?.origTotalCents && preview.origTotalCents > 0
-      ? ` ${formatMoneyFromCents(preview.origTotalCents, originalCurrency)}`
-      : "";
 
-  return (
-    <form onSubmit={handleSubmit} className="space-y-4">
-      {/* 1. Category Icon Button + Description (single row) */}
-      <div className="space-y-2">
-        <div className="flex items-center gap-2">
+  if (view === "category") {
+    return (
+      <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">
+        {categories.map((cat) => (
           <button
+            key={cat.id}
             type="button"
-            onClick={() => setShowCategoryPicker((v) => !v)}
-            className="flex h-11 shrink-0 items-center gap-1 rounded-xl border border-line bg-surface-muted pl-2 pr-1.5 hover:border-brand transition-colors"
-            aria-label={`หมวดหมู่: ${selectedCategory?.nameTh ?? "อื่นๆ"}`}
-            aria-expanded={showCategoryPicker}
+            onClick={() => {
+              setCategoryId(cat.id);
+              onViewChange("main");
+            }}
+            aria-pressed={cat.id === selectedCategory?.id}
+            className={`flex flex-col items-center gap-2 rounded-xl px-1.5 py-3 text-xs font-medium ${
+              cat.id === selectedCategory?.id
+                ? "bg-brand-soft text-brand"
+                : "text-ink-muted hover:bg-surface-muted hover:text-ink"
+            }`}
           >
             <span
-              className="flex h-7 w-7 items-center justify-center rounded-lg text-white"
-              style={{ backgroundColor: selectedCategory?.color ?? "#78716C" }}
+              className="flex h-11 w-11 items-center justify-center rounded-xl text-white"
+              style={{ backgroundColor: cat.color }}
             >
-              <CategoryIcon name={selectedCategory?.icon ?? "Receipt"} className="h-4 w-4" />
+              <CategoryIcon name={cat.icon} className="h-5 w-5" />
             </span>
-            <ChevronDown
-              className={`h-3.5 w-3.5 text-ink-muted transition-transform ${showCategoryPicker ? "rotate-180" : ""}`}
-            />
+            {cat.nameTh}
           </button>
+        ))}
+      </div>
+    );
+  }
 
+  if (view === "pair") {
+    return (
+      <PairView
+        options={pairOptions}
+        selected={selectedPair}
+        baseCents={preview.baseCents}
+        baseCurrency={baseCurrency}
+        myId={me.id}
+        nameOf={nameOf}
+        onSelect={selectPair}
+        onCustom={() => {
+          if (splitType === "full_owed") setSplitType("equal");
+          onViewChange("split");
+        }}
+      />
+    );
+  }
+
+  if (view === "payer") {
+    return (
+      <PayerView
+        members={members}
+        paidBy={paidBy}
+        nameOf={nameOf}
+        onSelect={(id) => {
+          setPaidBy(id);
+          onViewChange("main");
+        }}
+      />
+    );
+  }
+
+  if (view === "split") {
+    return (
+      <SplitView
+        members={members}
+        nameOf={nameOf}
+        splitType={splitType}
+        onSplitTypeChange={changeSplitType}
+        selectedIds={selectedIds}
+        onToggleMember={toggleParticipant}
+        customValues={customValues}
+        onCustomValueChange={(id, value) => setCustomValues((prev) => ({ ...prev, [id]: value }))}
+        splits={preview.splits}
+        baseCurrency={baseCurrency}
+        status={
+          preview.error ??
+          (splitType === "itemized"
+            ? `รวม ${formatMoneyFromCents(preview.origTotalCents, originalCurrency)}`
+            : summary)
+        }
+        statusIsError={preview.error !== null}
+        onDone={() => onViewChange("main")}
+      >
+        <ItemizedEditor
+          members={members}
+          nameOf={nameOf}
+          rows={itemRows}
+          onRowsChange={setItemRows}
+          serviceChargePct={serviceChargePct}
+          onServiceChargePctChange={setServiceChargePct}
+          vatPct={vatPct}
+          onVatPctChange={setVatPct}
+        />
+      </SplitView>
+    );
+  }
+
+  return (
+    <form
+      onSubmit={handleSubmit}
+      onChange={() => setError(null)}
+      noValidate
+      className="flex flex-1 flex-col"
+    >
+      <div className="space-y-4">
+        <div className="flex items-center gap-3">
+          <button
+            type="button"
+            onClick={() => onViewChange("category")}
+            className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl text-white"
+            style={{ backgroundColor: selectedCategory?.color }}
+            aria-label={`หมวดหมู่: ${selectedCategory?.nameTh}`}
+          >
+            <CategoryIcon name={selectedCategory?.icon ?? "Receipt"} className="h-6 w-6" />
+          </button>
           <input
             type="text"
             placeholder="ค่าอะไร? เช่น ข้าวเย็น, กาแฟ"
             value={description}
             onChange={(e) => setDescription(e.target.value)}
             maxLength={120}
-            className="h-11 flex-1 min-w-0 rounded-xl border border-line bg-surface px-3.5 text-sm text-ink placeholder:text-ink-muted/70 focus:border-brand focus:outline-none"
-            autoFocus={!editingExpense}
-            required
+            className="h-12 min-w-0 flex-1 rounded-none border-b-2 border-line bg-transparent text-lg text-ink placeholder:text-ink-muted/70 focus:border-brand focus:outline-none"
+            autoFocus={!description}
           />
         </div>
 
-        {showCategoryPicker && (
-          <div className="grid grid-cols-3 gap-1.5 rounded-2xl border border-line bg-surface-muted/60 p-2 sm:grid-cols-4">
-            {categories.map((cat) => {
-              const active = cat.id === selectedCategory?.id;
-              return (
-                <button
-                  key={cat.id}
-                  type="button"
-                  onClick={() => {
-                    setCategoryId(cat.id);
-                    setShowCategoryPicker(false);
-                  }}
-                  className={`flex flex-col items-center gap-1 rounded-xl border px-1.5 py-2 text-[11px] font-medium transition-colors ${
-                    active
-                      ? "border-brand bg-brand-soft text-brand"
-                      : "border-transparent bg-surface text-ink-muted hover:text-ink"
-                  }`}
-                >
-                  <span
-                    className="flex h-7 w-7 items-center justify-center rounded-lg text-white"
-                    style={{ backgroundColor: cat.color }}
-                  >
-                    <CategoryIcon name={cat.icon} className="h-3.5 w-3.5" />
-                  </span>
-                  <span className="truncate max-w-full">{cat.nameTh}</span>
-                </button>
-              );
-            })}
+        <div className="flex items-center gap-3">
+          <div className="relative flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-surface-muted text-lg font-bold text-ink focus-within:ring-2 focus-within:ring-brand">
+            {currencyInfo.symbol}
+            <select
+              value={originalCurrency}
+              onChange={(e) => setOriginalCurrency(e.target.value)}
+              className="absolute inset-0 cursor-pointer opacity-0"
+              aria-label="สกุลเงิน"
+            >
+              {SUPPORTED_CURRENCIES.map((c) => (
+                <option key={c.code} value={c.code}>
+                  {c.code} {c.symbol}
+                </option>
+              ))}
+            </select>
           </div>
-        )}
-      </div>
-
-      {/* 2. Amount + Currency Pill */}
-      <div className="space-y-2">
-        <div className="flex items-center gap-2 rounded-2xl border border-line bg-surface-muted/60 px-3 py-2.5 focus-within:border-brand">
-          <select
-            value={originalCurrency}
-            onChange={(e) => setOriginalCurrency(e.target.value)}
-            className="rounded-xl border border-line bg-surface px-2.5 py-1.5 text-xs font-bold text-ink focus:border-brand focus:outline-none"
-            aria-label="Currency"
-          >
-            {SUPPORTED_CURRENCIES.map((c) => (
-              <option key={c.code} value={c.code}>
-                {c.code} {c.symbol}
-              </option>
-            ))}
-          </select>
-
           {splitType === "itemized" ? (
-            <div className="flex-1 text-right text-3xl font-bold tabular-nums text-ink pr-1">
-              {formatMoneyFromCents(displayCents, originalCurrency)}
-            </div>
+            <span className="flex h-12 flex-1 items-center border-b-2 border-line text-3xl font-bold tabular-nums text-ink">
+              {centsToDecimal(preview.origTotalCents)}
+            </span>
           ) : (
-            <div className="flex flex-1 items-center justify-end gap-1">
-              <span className="text-xl font-semibold text-ink-muted">{currencyInfo.symbol}</span>
-              <input
-                type="number"
-                inputMode="decimal"
-                step="0.01"
-                min="0.01"
-                placeholder="0"
-                value={originalAmount}
-                onChange={(e) => setOriginalAmount(e.target.value)}
-                className="w-full bg-transparent text-right text-3xl font-bold tabular-nums text-ink placeholder:text-ink-muted/40 focus:outline-none"
-                required
-              />
-            </div>
+            <input
+              type="number"
+              inputMode="decimal"
+              step="0.01"
+              min="0.01"
+              placeholder="0"
+              value={originalAmount}
+              onChange={(e) => setOriginalAmount(e.target.value)}
+              aria-label="จำนวนเงิน"
+              className="h-12 min-w-0 flex-1 rounded-none border-b-2 border-line bg-transparent text-3xl font-bold tabular-nums text-ink placeholder:text-ink-muted/40 focus:border-brand focus:outline-none"
+            />
           )}
         </div>
 
         {originalCurrency !== baseCurrency && (
-          <div className="flex flex-wrap items-center justify-between gap-2 px-1 text-xs text-ink-muted">
+          <div className="pl-[3.75rem] text-sm text-ink-muted">
             <div className="flex items-center gap-1.5">
-              <span>1 {originalCurrency} =</span>
+              1 {originalCurrency} =
               <input
                 type="number"
                 inputMode="decimal"
@@ -590,352 +638,69 @@ function ExpenseForm({
                 min="0.000001"
                 value={exchangeRate}
                 onChange={(e) => applyRate(e.target.value, "manual")}
-                className="w-24 rounded-lg border border-line bg-surface px-2 py-0.5 text-xs font-medium tabular-nums text-ink focus:border-brand focus:outline-none"
-                aria-label="Exchange rate"
+                className="h-9 w-24 rounded-lg border border-line bg-surface px-2 tabular-nums text-ink focus:border-brand focus:outline-none"
+                aria-label="เรท"
               />
-              <span>{baseCurrency}</span>
+              {baseCurrency}
               <button
                 type="button"
                 onClick={() => void fetchFxRate(originalCurrency, baseCurrency, expenseDate)}
                 disabled={fxLoading}
-                className="rounded p-0.5 text-brand hover:bg-brand-soft"
-                aria-label="Refresh exchange rate"
+                className="p-1.5 text-brand"
+                aria-label="ดึงเรทใหม่"
               >
-                <RefreshCw className={`h-3 w-3 ${fxLoading ? "animate-spin" : ""}`} />
+                <RefreshCw className={`h-4 w-4 ${fxLoading ? "animate-spin" : ""}`} />
               </button>
             </div>
-            <span className="font-semibold tabular-nums text-ink">
-              {preview?.baseCents ? `≈ ${formatMoneyFromCents(preview.baseCents, baseCurrency)}` : ""}
-              {hasRate && fxSource === "manual" ? " (แก้เอง)" : ""}
-            </span>
+            <p
+              className={`mt-1 min-h-5 font-semibold tabular-nums ${hasRate || fxLoading ? "text-ink" : "text-owe"}`}
+            >
+              {!hasRate && (fxLoading ? "กำลังดึงเรท..." : "ไม่มีเรท ใส่เองได้เลย")}
+              {preview.baseCents > 0 && `≈ ${formatMoneyFromCents(preview.baseCents, baseCurrency)}`}
+              {hasRate && fxSource === "manual" && " (แก้เอง)"}
+            </p>
           </div>
         )}
       </div>
 
-      {/* 3. Simple Payer + Couple-First Quick Split */}
-      <div className="space-y-2.5 rounded-2xl border border-line bg-surface p-3">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-1.5 text-xs text-ink-muted">
-            <span>จ่ายโดย</span>
-            <select
-              value={paidBy}
-              onChange={(e) => setPaidBy(e.target.value)}
-              className="rounded-lg border border-line bg-surface-muted px-2 py-1 text-xs font-semibold text-ink focus:border-brand focus:outline-none"
-              aria-label="Paid by"
-            >
-              {members.map((m) => (
-                <option key={m.id} value={m.id}>
-                  {m.id === me.id ? "คุณ" : (m.name?.split(" ")[0] ?? m.email)}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          <div className="inline-flex rounded-xl bg-surface-muted p-0.5 text-xs">
-            <button
-              type="button"
-              onClick={() => {
-                setSplitType("equal");
-                setShowCustomSplit(false);
-                setPickedIds(null);
-              }}
-              className={`rounded-lg px-2.5 py-1 font-medium transition-colors ${
-                splitType === "equal" && !showCustomSplit
-                  ? "bg-surface text-ink shadow-sm"
-                  : "text-ink-muted"
-              }`}
-            >
-              หารเท่ากัน
+      <div className="mt-7 text-center">
+        <div className="flex flex-wrap items-center justify-center gap-1.5 text-base text-ink">
+          {selectedPair ? (
+            <button type="button" onClick={() => onViewChange("pair")} className={PILL_CLASS}>
+              {getPairLabel(selectedPair, nameOf)}
+              <ChevronDown className="h-4 w-4" />
             </button>
-            {members.length > 1 && (
-              <button
-                type="button"
-                onClick={() => {
-                  setSplitType("full_owed");
-                  setShowCustomSplit(false);
-                  const other = members.find((m) => m.id !== paidBy);
-                  setPickedIds(other ? [other.id] : [paidBy]);
-                }}
-                className={`rounded-lg px-2.5 py-1 font-medium transition-colors ${
-                  splitType === "full_owed" && !showCustomSplit
-                    ? "bg-surface text-ink shadow-sm"
-                    : "text-ink-muted"
-                }`}
-              >
-                จ่ายแทน
+          ) : (
+            <>
+              จ่ายโดย
+              <button type="button" onClick={() => onViewChange("payer")} className={PILL_CLASS}>
+                {nameOf(paidBy)}
+                <ChevronDown className="h-4 w-4" />
               </button>
-            )}
-            <button
-              type="button"
-              onClick={() => setShowCustomSplit((v) => !v)}
-              className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 font-medium transition-colors ${
-                showCustomSplit || (splitType !== "equal" && splitType !== "full_owed")
-                  ? "bg-surface text-brand shadow-sm"
-                  : "text-ink-muted"
-              }`}
-            >
-              <SlidersHorizontal className="h-3 w-3" />
-              กำหนดเอง
-            </button>
-          </div>
+              <button type="button" onClick={() => onViewChange("split")} className={PILL_CLASS}>
+                {splitLabel}
+                <ChevronDown className="h-4 w-4" />
+              </button>
+            </>
+          )}
         </div>
-
-        {!showCustomSplit && quickSummaryText && (
-          <p className="text-center text-xs font-medium text-brand">{quickSummaryText}</p>
-        )}
-
-        {showCustomSplit && (
-          <div className="space-y-2.5 border-t border-line pt-2.5">
-            <div className="grid grid-cols-5 gap-1 rounded-xl bg-surface-muted p-0.5">
-              {ADVANCED_SPLIT_MODES.map((mode) => (
-                <button
-                  key={mode.value}
-                  type="button"
-                  onClick={() => {
-                    setSplitType(mode.value);
-                    if (mode.value === "itemized" && itemRows.length === 0) {
-                      setItemRows([
-                        {
-                          id: `it-0-${Date.now()}`,
-                          name: "",
-                          amount: "",
-                          assignedUserIds: members.map((m) => m.id),
-                        },
-                      ]);
-                    } else if (selectedIds.length === 0) {
-                      setPickedIds(null);
-                    }
-                  }}
-                  className={`rounded-lg py-1 text-[11px] font-medium transition-colors ${
-                    splitType === mode.value
-                      ? "bg-surface text-ink shadow-sm"
-                      : "text-ink-muted hover:text-ink"
-                  }`}
-                >
-                  {mode.label}
-                </button>
-              ))}
-            </div>
-
-            {splitType === "itemized" ? (
-              <div className="space-y-2">
-                {itemRows.map((row, idx) => (
-                  <div key={row.id} className="space-y-1.5 rounded-xl bg-surface-muted p-2">
-                    <div className="flex gap-1.5">
-                      <input
-                        type="text"
-                        placeholder={`รายการ ${idx + 1}`}
-                        value={row.name}
-                        onChange={(e) =>
-                          setItemRows((prev) =>
-                            prev.map((r) => (r.id === row.id ? { ...r, name: e.target.value } : r))
-                          )
-                        }
-                        className="flex-1 min-w-0 rounded-lg border border-line bg-surface px-2.5 py-1.5 text-xs text-ink"
-                      />
-                      <input
-                        type="number"
-                        inputMode="decimal"
-                        step="0.01"
-                        min="0.01"
-                        placeholder="0.00"
-                        value={row.amount}
-                        onChange={(e) =>
-                          setItemRows((prev) =>
-                            prev.map((r) => (r.id === row.id ? { ...r, amount: e.target.value } : r))
-                          )
-                        }
-                        className="w-20 rounded-lg border border-line bg-surface px-2 py-1.5 text-right text-xs tabular-nums text-ink"
-                      />
-                      {itemRows.length > 1 && (
-                        <button
-                          type="button"
-                          onClick={() => setItemRows((prev) => prev.filter((r) => r.id !== row.id))}
-                          className="rounded-lg p-1 text-ink-muted hover:text-owe"
-                          aria-label="Remove item"
-                        >
-                          <Trash2 className="h-3.5 w-3.5" />
-                        </button>
-                      )}
-                    </div>
-                    <div className="flex flex-wrap gap-1">
-                      {members.map((m) => {
-                        const active = row.assignedUserIds.includes(m.id);
-                        return (
-                          <button
-                            key={m.id}
-                            type="button"
-                            onClick={() => toggleItemAssignee(row.id, m.id)}
-                            className={`rounded-full border px-2 py-0.5 text-[10px] font-medium ${
-                              active
-                                ? "border-brand bg-brand-soft text-brand"
-                                : "border-line bg-surface text-ink-muted"
-                            }`}
-                          >
-                            {shortMemberName(m.id)}
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-                ))}
-
-                <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setItemRows((prev) => [
-                        ...prev,
-                        {
-                          id: `it-${Date.now()}-${Math.random()}`,
-                          name: "",
-                          amount: "",
-                          assignedUserIds: members.map((m) => m.id),
-                        },
-                      ])
-                    }
-                    className="inline-flex items-center gap-1 text-xs font-semibold text-brand hover:underline"
-                  >
-                    <Plus className="h-3.5 w-3.5" />
-                    เพิ่มรายการ
-                  </button>
-
-                  <div className="flex items-center gap-2 text-[11px] text-ink-muted">
-                    <span>SC</span>
-                    <input
-                      type="number"
-                      inputMode="decimal"
-                      step="0.1"
-                      min="0"
-                      max="100"
-                      value={serviceChargePct}
-                      onChange={(e) => setServiceChargePct(e.target.value)}
-                      className="w-12 rounded-md border border-line bg-surface px-1.5 py-0.5 text-center tabular-nums text-ink"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => setServiceChargePct(serviceChargePct === "10" ? "0" : "10")}
-                      className="text-brand hover:underline"
-                    >
-                      10%
-                    </button>
-                    <span className="ml-1">VAT</span>
-                    <input
-                      type="number"
-                      inputMode="decimal"
-                      step="0.1"
-                      min="0"
-                      max="100"
-                      value={vatPct}
-                      onChange={(e) => setVatPct(e.target.value)}
-                      className="w-12 rounded-md border border-line bg-surface px-1.5 py-0.5 text-center tabular-nums text-ink"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => setVatPct(vatPct === "7" ? "0" : "7")}
-                      className="text-brand hover:underline"
-                    >
-                      7%
-                    </button>
-                  </div>
-                </div>
-              </div>
-            ) : (
-              <div className="space-y-1.5">
-                {members.map((m) => {
-                  const isSelected = selectedIds.includes(m.id);
-                  const splitPreview = preview?.splits?.find((s) => s.userId === m.id);
-                  return (
-                    <div key={m.id} className="flex items-center justify-between gap-2">
-                      <label className="flex items-center gap-2 text-xs text-ink cursor-pointer">
-                        <input
-                          type="checkbox"
-                          checked={isSelected}
-                          onChange={() => toggleParticipant(m.id)}
-                          className="h-4 w-4 rounded accent-teal-700"
-                        />
-                        <span>{shortMemberName(m.id)}</span>
-                      </label>
-                      <div className="flex items-center gap-2">
-                        {isSelected &&
-                          (splitType === "exact" || splitType === "percentage" || splitType === "shares") && (
-                            <input
-                              type="number"
-                              inputMode="decimal"
-                              step={splitType === "exact" ? "0.01" : "0.1"}
-                              min="0"
-                              placeholder={splitType === "shares" ? "1" : "0"}
-                              value={customValues[m.id] ?? ""}
-                              onChange={(e) =>
-                                setCustomValues((prev) => ({ ...prev, [m.id]: e.target.value }))
-                              }
-                              className="w-20 rounded-lg border border-line bg-surface px-2 py-1 text-right text-xs tabular-nums text-ink focus:border-brand focus:outline-none"
-                            />
-                          )}
-                        <span className="min-w-[64px] text-right text-xs font-medium tabular-nums text-ink-muted">
-                          {splitPreview
-                            ? formatMoneyFromCents(splitPreview.owedCents, baseCurrency)
-                            : "—"}
-                        </span>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-
-            {preview?.error && <p className="text-xs text-owe">{preview.error}</p>}
-          </div>
-        )}
+        <p
+          className={`mt-2.5 min-h-5 text-sm tabular-nums ${preview.error ? "text-owe" : "text-ink-muted"}`}
+        >
+          {preview.error ?? summary}
+        </p>
       </div>
 
-      {/* 4. Optional Receipt & Note (Date is auto-stamped on Add; editable only on Edit) */}
-      <div className="space-y-2">
-        <div className="flex flex-wrap items-center gap-2">
-          <label
-            className={`inline-flex cursor-pointer items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium transition-colors ${
-              receiptFile
-                ? "border-brand bg-brand-soft text-brand"
-                : "border-line bg-surface text-ink-muted hover:text-ink"
-            }`}
-          >
-            <ImagePlus className="h-3.5 w-3.5" />
-            <span className="max-w-[130px] truncate">
-              {receiptFile ? receiptFile.name : "แนบสลิป"}
-            </span>
-            <input
-              type="file"
-              accept="image/jpeg,image/png,image/webp"
-              className="sr-only"
-              onChange={(e) => setReceiptFile(e.target.files?.[0] ?? null)}
-            />
-          </label>
-
-          <button
-            type="button"
-            onClick={() => setShowNoteInput((v) => !v)}
-            className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium transition-colors ${
-              note.trim() || showNoteInput
-                ? "border-brand bg-brand-soft text-brand"
-                : "border-line bg-surface text-ink-muted hover:text-ink"
-            }`}
-          >
-            <FileText className="h-3.5 w-3.5" />
-            โน้ต
-          </button>
-        </div>
-
+      <div className="mt-auto space-y-3 pt-4">
         {editingExpense && (
           <input
             type="date"
             value={expenseDate}
             onChange={(e) => setExpenseDate(e.target.value)}
-            className="w-full rounded-xl border border-line bg-surface px-3 py-2 text-xs text-ink focus:border-brand focus:outline-none"
+            className="h-11 w-full rounded-xl border border-line bg-surface px-3 text-base text-ink focus:border-brand focus:outline-none"
             aria-label="วันที่"
-            required
           />
         )}
-
         {showNoteInput && (
           <input
             type="text"
@@ -943,29 +708,44 @@ function ExpenseForm({
             value={note}
             onChange={(e) => setNote(e.target.value)}
             maxLength={500}
-            className="w-full rounded-xl border border-line bg-surface px-3 py-2 text-xs text-ink focus:border-brand focus:outline-none"
+            className="h-11 w-full rounded-xl border border-line bg-surface px-3 text-base text-ink focus:border-brand focus:outline-none"
           />
         )}
-      </div>
-
-      {error && (
-        <div className="rounded-xl bg-owe-soft px-3 py-2 text-xs font-medium text-owe">
-          {error}
+        <div className="flex justify-center gap-7 text-sm">
+          <label
+            className={`flex h-9 cursor-pointer items-center gap-1.5 ${receiptFile ? "text-brand" : "text-ink-muted hover:text-ink"}`}
+          >
+            <ImagePlus className="h-5 w-5" />
+            <span className="max-w-[130px] truncate">{receiptFile?.name ?? "แนบสลิป"}</span>
+            <input
+              type="file"
+              accept="image/jpeg,image/png,image/webp"
+              className="sr-only"
+              onChange={(e) => setReceiptFile(e.target.files?.[0] ?? null)}
+            />
+          </label>
+          <button
+            type="button"
+            onClick={() => setShowNoteInput((v) => !v)}
+            className={`flex h-9 items-center gap-1.5 ${note.trim() || showNoteInput ? "text-brand" : "text-ink-muted hover:text-ink"}`}
+          >
+            <FileText className="h-5 w-5" />
+            โน้ต
+          </button>
         </div>
-      )}
-
-      {/* 5. Primary CTA */}
-      <button
-        type="submit"
-        disabled={submitting}
-        className="w-full rounded-2xl bg-brand py-3 text-sm font-bold text-white hover:bg-brand-hover active:scale-[0.99] transition disabled:opacity-60 tabular-nums"
-      >
-        {submitting
-          ? "กำลังบันทึก..."
-          : editingExpense
-            ? `บันทึกการแก้ไข${ctaAmountText}`
-            : `บันทึก${ctaAmountText}`}
-      </button>
+        {error && (
+          <p role="alert" className="rounded-xl bg-owe-soft px-3 py-2 text-sm font-medium text-owe">
+            {error}
+          </p>
+        )}
+        <button
+          type="submit"
+          disabled={submitting}
+          className="h-12 w-full rounded-2xl bg-brand text-base font-bold text-white hover:bg-brand-hover disabled:opacity-60"
+        >
+          {submitting ? "กำลังบันทึก..." : "บันทึก"}
+        </button>
+      </div>
     </form>
   );
 }
