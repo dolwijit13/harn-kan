@@ -4,12 +4,12 @@ export default function manifest(): MetadataRoute.Manifest {
   return {
     name: "หารกัน",
     short_name: "หารกัน",
-    description: "Couple-first multi-currency expense splitting with monthly analytics",
+    description: "หารค่าใช้จ่ายกับแฟนหรือเพื่อน",
     start_url: "/",
     display: "standalone",
     orientation: "portrait",
-    background_color: "#FAF9F6",
-    theme_color: "#0F766E",
+    background_color: "#F2F3F2",
+    theme_color: "#F2F3F2",
     icons: [
       {
         src: "/icons/icon-192.png",
@@ -30,13 +30,13 @@ export default function manifest(): MetadataRoute.Manifest {
     ],
     shortcuts: [
       {
-        name: "Add Expense",
-        short_name: "Add",
+        name: "เพิ่มรายการ",
+        short_name: "เพิ่ม",
         url: "/?add=1",
       },
       {
-        name: "Analytics",
-        short_name: "Charts",
+        name: "สรุป",
+        short_name: "สรุป",
         url: "/analytics",
       },
     ],

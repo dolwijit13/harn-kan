@@ -34,7 +34,7 @@ export async function GET(
       .where(and(eq(expenses.id, expenseId), isNull(expenses.deletedAt)))
       .limit(1);
 
-    if (!exp) throw new HttpError(404, "Expense not found");
+    if (!exp) throw new HttpError(404, "ไม่พบรายการนี้");
     await requireGroupMember(user.id, exp.groupId);
 
     const rows = await db
@@ -85,7 +85,7 @@ export async function POST(
       .where(and(eq(expenses.id, expenseId), isNull(expenses.deletedAt)))
       .limit(1);
 
-    if (!exp) throw new HttpError(404, "Expense not found");
+    if (!exp) throw new HttpError(404, "ไม่พบรายการนี้");
     await requireGroupMember(user.id, exp.groupId);
 
     const body = await request.json();
@@ -106,7 +106,7 @@ export async function POST(
       action: "comment_added",
       entityType: "expense",
       entityId: expenseId,
-      summary: `Commented on "${exp.description}"`,
+      summary: `คอมเมนต์ใน "${exp.description}"`,
     });
 
     return jsonNoStore(

@@ -41,16 +41,16 @@ export async function prepareExpense(
   ]);
 
   const groupRow = groupRows[0];
-  if (!groupRow) throw new HttpError(404, "Group not found");
-  if (categoryRows.length === 0) throw new HttpError(400, "Invalid category selected");
+  if (!groupRow) throw new HttpError(404, "ไม่พบกลุ่มนี้");
+  if (categoryRows.length === 0) throw new HttpError(400, "หมวดหมู่นี้ใช้ไม่ได้");
 
   const memberSet = new Set(members.map((m) => m.userId));
   if (!memberSet.has(input.paidBy)) {
-    throw new HttpError(400, "Payer must be a member of this group");
+    throw new HttpError(400, "คนจ่ายต้องอยู่ในกลุ่มนี้");
   }
   for (const p of input.participants) {
     if (!memberSet.has(p.userId)) {
-      throw new HttpError(400, "All split participants must be members of this group");
+      throw new HttpError(400, "คนที่หารต้องอยู่ในกลุ่มนี้ทุกคน");
     }
   }
 
@@ -58,7 +58,7 @@ export async function prepareExpense(
   for (const item of itemizedData?.items ?? []) {
     for (const uid of item.assignedUserIds) {
       if (!memberSet.has(uid)) {
-        throw new HttpError(400, "All item assignees must be members of this group");
+        throw new HttpError(400, "คนที่หารแต่ละรายการต้องอยู่ในกลุ่มนี้");
       }
     }
   }
@@ -101,7 +101,7 @@ export async function prepareExpense(
       });
     }
   } catch (e) {
-    throw new HttpError(400, e instanceof Error ? e.message : "Invalid split calculation");
+    throw new HttpError(400, e instanceof Error ? e.message : "หารยอดนี้ไม่ได้");
   }
 
   return {

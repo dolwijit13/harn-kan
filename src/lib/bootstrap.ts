@@ -26,7 +26,7 @@ export async function ensureUserWorkspace(userId: string, defaultCurrency: strin
   const [createdGroup] = await db
     .insert(groups)
     .values({
-      name: "Couple Space",
+      name: "กลุ่มของเรา",
       type: "couple",
       defaultCurrency,
       inviteCode: generateInviteCode(),

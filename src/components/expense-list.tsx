@@ -1,23 +1,33 @@
 "use client";
 
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { Paperclip, Pencil, Trash2 } from "lucide-react";
+import { Paperclip } from "lucide-react";
 import { CategoryIcon } from "./category-icon";
 import { ConfirmDialog } from "./confirm-dialog";
 import { ExpenseDetailSheet } from "./expense-detail-sheet";
 import { useWorkspace } from "./workspace-provider";
-import { formatMoneyFromDecimal } from "@/lib/currencies";
+import { formatMoneyFromCents, formatMoneyFromDecimal } from "@/lib/currencies";
 import { decimalToCents } from "@/lib/money";
-import { formatDisplayDate } from "@/lib/utils";
+import {
+  formatDisplayDate,
+  formatMonthLabel,
+  formatWeekday,
+  spaceLatin,
+} from "@/lib/utils";
 import type { ExpenseDTO } from "@/lib/types";
 
 export function ExpenseList({
   expenses,
-  compact = false,
+  showMonths = false,
+  action,
+  emptyText,
 }: {
   expenses: ExpenseDTO[];
-  compact?: boolean;
+  showMonths?: boolean;
+  /** Sits beside the first month heading. */
+  action?: React.ReactNode;
+  emptyText?: string;
 }) {
   const queryClient = useQueryClient();
   const { me, openEditExpense, invalidateWorkspace } = useWorkspace();
@@ -45,7 +55,7 @@ export function ExpenseList({
         method: "DELETE",
       });
       if (!res.ok) {
-        throw new Error("Failed to delete expense");
+        throw new Error("ลบรายการไม่สำเร็จ");
       }
       await invalidateWorkspace();
     } catch {
@@ -59,117 +69,63 @@ export function ExpenseList({
 
   if (expenses.length === 0) {
     return (
-      <div className="rounded-2xl border border-line bg-surface p-8 text-center">
-        <p className="text-sm font-medium text-ink">No expenses yet</p>
-        <p className="mt-1 text-xs text-ink-muted">
-          Tap the + button below to log your first shared expense.
-        </p>
+      <div className="rounded-xl bg-surface p-6 text-center">
+        <p className="text-[15px] font-semibold text-ink">{emptyText ?? "ยังไม่มีรายการ"}</p>
+        {!emptyText && (
+          <p className="mt-1 text-sm text-ink-muted">กดปุ่ม + เพื่อเพิ่มรายการแรก</p>
+        )}
       </div>
     );
   }
 
+  const days: ExpenseDTO[][] = [];
+  for (const expense of expenses) {
+    const day = days[days.length - 1];
+    if (day?.[0].expenseDate === expense.expenseDate) day.push(expense);
+    else days.push([expense]);
+  }
+
   return (
     <>
-      <ul className="divide-y divide-line overflow-hidden rounded-2xl border border-line bg-surface">
-        {expenses.map((exp) => {
-          const isForeign = exp.originalCurrency !== exp.baseCurrency;
-          const mySplit = exp.splits.find((s) => s.userId === me?.id);
-          const myShareCents = mySplit ? decimalToCents(mySplit.owedAmountBase) : 0;
-          const baseCents = decimalToCents(exp.baseAmount);
-          const iPaid = exp.paidBy === me?.id;
-          const myDeltaCents = iPaid ? baseCents - myShareCents : -myShareCents;
-
-          const deltaLabel =
-            myDeltaCents > 0 ? "you lent" : myDeltaCents < 0 ? "you owe" : "settled";
-
-          const deltaFormatted = formatMoneyFromDecimal(
-            (Math.abs(myDeltaCents) / 100).toFixed(2),
-            exp.baseCurrency
-          );
-
+      <div className="space-y-2.5">
+        {days.map((day, index) => {
+          const date = day[0].expenseDate;
+          const month = date.slice(0, 7);
+          const isNewMonth = month !== days[index - 1]?.[0].expenseDate.slice(0, 7);
           return (
-            <li
-              key={exp.id}
-              className="flex items-center gap-3 px-4 py-3.5 hover:bg-surface-muted/50 transition-colors"
-            >
-              <button
-                type="button"
-                onClick={() => setSelected(exp)}
-                className="flex min-w-0 flex-1 items-center gap-3 text-left"
+            <Fragment key={date}>
+              {showMonths && isNewMonth && (
+                <div className={`flex items-center justify-between ${index > 0 ? "pt-3" : ""}`}>
+                  <h2 className="hk-heading">{formatMonthLabel(month)}</h2>
+                  {index === 0 && action}
+                </div>
+              )}
+              <section
+                aria-label={formatDisplayDate(date)}
+                className="grid grid-cols-[58px_minmax(0,1fr)] sm:grid-cols-[76px_minmax(0,1fr)]"
               >
-                <div
-                  className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-white"
-                  style={{ backgroundColor: exp.category.color }}
-                >
-                  <CategoryIcon name={exp.category.icon} className="h-4.5 w-4.5" />
-                </div>
-
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-center gap-1.5">
-                    <p className="truncate text-sm font-semibold text-ink">{exp.description}</p>
-                    {exp.hasReceipt && (
-                      <Paperclip className="h-3 w-3 shrink-0 text-ink-muted" aria-label="Has receipt" />
-                    )}
-                    {exp.splitType === "itemized" && (
-                      <span className="shrink-0 rounded bg-brand-soft px-1.5 py-0.5 text-[10px] font-semibold text-brand">
-                        Itemized
-                      </span>
-                    )}
-                  </div>
-                  <p className="mt-0.5 truncate text-xs text-ink-muted">
-                    {formatDisplayDate(exp.expenseDate)} ·{" "}
-                    {iPaid ? "You paid" : `${exp.paidByName ?? "Partner"} paid`}{" "}
-                    {formatMoneyFromDecimal(exp.baseAmount, exp.baseCurrency)}
-                    {isForeign && (
-                      <span className="ml-1 inline-block rounded bg-surface-muted px-1.5 py-0.5 text-[10px] font-medium text-ink-muted">
-                        {formatMoneyFromDecimal(exp.originalAmount, exp.originalCurrency)}
-                      </span>
-                    )}
+                <div className="pl-1 pt-2" aria-hidden="true">
+                  <p className="text-[32px] font-bold leading-none tracking-tight tabular-nums">
+                    {Number(date.slice(8))}
                   </p>
+                  <p className="mt-1 text-xs text-ink-muted">{formatWeekday(date)}</p>
                 </div>
-              </button>
-
-              <div className="flex items-center gap-2 shrink-0">
-                <div className="text-right">
-                  <p className="text-[11px] font-medium text-ink-muted">{deltaLabel}</p>
-                  <p
-                    className={`text-sm font-semibold tabular-nums ${
-                      myDeltaCents > 0
-                        ? "text-brand"
-                        : myDeltaCents < 0
-                          ? "text-owe"
-                          : "text-ink-muted"
-                    }`}
-                  >
-                    {deltaFormatted}
-                  </p>
-                </div>
-
-                {!compact && (
-                  <div className="flex items-center gap-0.5 pl-1">
-                    <button
-                      type="button"
-                      onClick={() => openEditExpense(exp)}
-                      className="rounded-lg p-1.5 text-ink-muted hover:bg-surface-muted hover:text-ink transition-colors"
-                      aria-label={`Edit ${exp.description}`}
-                    >
-                      <Pencil className="h-3.5 w-3.5" />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setDeleting(exp)}
-                      className="rounded-lg p-1.5 text-ink-muted hover:bg-owe-soft hover:text-owe transition-colors"
-                      aria-label={`Delete ${exp.description}`}
-                    >
-                      <Trash2 className="h-3.5 w-3.5" />
-                    </button>
-                  </div>
-                )}
-              </div>
-            </li>
+                <ul className="hk-list">
+                  {day.map((expense) => (
+                    <li key={expense.id} className="!p-0">
+                      <ExpenseRow
+                        expense={expense}
+                        myId={me?.id}
+                        onSelect={() => setSelected(expense)}
+                      />
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            </Fragment>
           );
         })}
-      </ul>
+      </div>
 
       <ExpenseDetailSheet
         expense={selected}
@@ -180,18 +136,70 @@ export function ExpenseList({
 
       <ConfirmDialog
         open={Boolean(deleting)}
-        title="Delete expense?"
+        title="ลบรายการนี้?"
         description={
           deleting
-            ? `Remove "${deleting.description}" (${formatMoneyFromDecimal(deleting.baseAmount, deleting.baseCurrency)})? Balances and monthly analytics will recalculate immediately.`
+            ? `"${deleting.description}" ${formatMoneyFromDecimal(deleting.baseAmount, deleting.baseCurrency)} จะหายไปจากยอดค้างและสรุปรายเดือน`
             : ""
         }
-        confirmLabel="Delete"
+        confirmLabel="ลบ"
         destructive
         loading={deleteLoading}
         onConfirm={() => void handleDelete()}
         onCancel={() => setDeleting(null)}
       />
     </>
+  );
+}
+
+function ExpenseRow({
+  expense,
+  myId,
+  onSelect,
+}: {
+  expense: ExpenseDTO;
+  myId: string | undefined;
+  onSelect: () => void;
+}) {
+  const mySplit = expense.splits.find((s) => s.userId === myId);
+  const myShareCents = mySplit ? decimalToCents(mySplit.owedAmountBase) : 0;
+  const iPaid = expense.paidBy === myId;
+  const deltaCents = iPaid ? decimalToCents(expense.baseAmount) - myShareCents : -myShareCents;
+  const payer = iPaid ? "คุณ" : (expense.paidByName ?? "สมาชิก");
+
+  return (
+    <button
+      type="button"
+      onClick={onSelect}
+      className="flex min-h-[54px] w-full items-center gap-2.5 py-2 pr-3.5 text-left"
+    >
+      <CategoryIcon name={expense.category.icon} className="h-5 w-5 shrink-0 text-ink-muted" />
+      <span className="min-w-0 flex-1">
+        <span className="flex items-center gap-1.5">
+          <span className="truncate">{expense.description}</span>
+          {expense.hasReceipt && (
+            <Paperclip className="h-3.5 w-3.5 shrink-0 text-ink-muted" aria-label="มีสลิป" />
+          )}
+        </span>
+        <span className="block truncate text-[13px] text-ink-muted">
+          {spaceLatin(`${payer}จ่าย`)}{" "}
+          {formatMoneyFromDecimal(expense.baseAmount, expense.baseCurrency)}
+          {expense.originalCurrency !== expense.baseCurrency &&
+            ` (${formatMoneyFromDecimal(expense.originalAmount, expense.originalCurrency)})`}
+        </span>
+      </span>
+      <span className="shrink-0 text-right">
+        <span
+          className={`block font-semibold tabular-nums ${
+            deltaCents > 0 ? "text-brand" : deltaCents < 0 ? "text-owe" : "text-ink-muted"
+          }`}
+        >
+          {formatMoneyFromCents(Math.abs(deltaCents), expense.baseCurrency)}
+        </span>
+        <span className="block text-[13px] text-ink-muted">
+          {deltaCents > 0 ? "คุณได้คืน" : deltaCents < 0 ? "คุณค้าง" : "ไม่ค้าง"}
+        </span>
+      </span>
+    </button>
   );
 }

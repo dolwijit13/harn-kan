@@ -7,6 +7,7 @@ import {
   recurringExpenses,
   type RecurringFrequency,
 } from "@/db/schema";
+import { formatMoneyFromDecimal } from "./currencies";
 import { logActivity } from "./activity";
 import { getExchangeRate } from "./fx";
 import {
@@ -116,7 +117,7 @@ export async function processDueRecurringExpenses(options?: {
 
       // One statement claims the run and saves its expense, so two runs can't both save it.
       const nextDate = advanceRecurringDate(rec.nextRunDate, rec.frequency, rec.anchorDay);
-      const note = rec.note ? `${rec.note} (auto-recurring)` : "Auto-generated recurring bill";
+      const note = rec.note ? `${rec.note} (บิลประจำ)` : "บันทึกจากบิลประจำ";
       const result = await db.execute<{ id: string }>(sql`
         WITH claimed AS (
           UPDATE ${recurringExpenses}
@@ -156,7 +157,7 @@ export async function processDueRecurringExpenses(options?: {
         action: "recurring_ran",
         entityType: "expense",
         entityId: created.id,
-        summary: `Auto-logged recurring bill "${rec.description}" (${centsToDecimal(baseCents)} ${baseCurrency})`,
+        summary: `บันทึกบิลประจำ "${rec.description}" (${formatMoneyFromDecimal(centsToDecimal(baseCents), baseCurrency)})`,
       });
 
       createdCount += 1;

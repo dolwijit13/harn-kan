@@ -51,7 +51,7 @@ self.addEventListener("fetch", (event) => {
 
 self.addEventListener("push", (event) => {
   if (!event.data) return;
-  let payload = { title: "หารกัน", body: "New activity in your shared space", url: "/" };
+  let payload = { title: "หารกัน", body: "มีความเคลื่อนไหวในกลุ่ม", url: "/" };
   try {
     const parsed = event.data.json();
     if (parsed && typeof parsed.title === "string") {

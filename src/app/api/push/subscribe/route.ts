@@ -19,7 +19,7 @@ export async function POST(request: Request) {
     enforceRateLimit(`push:sub:${user.id}`, 20, 60_000);
 
     if (!isPushConfigured()) {
-      throw new HttpError(503, "Push notifications are not configured on this server");
+      throw new HttpError(503, "เซิร์ฟเวอร์ยังไม่ได้เปิดแจ้งเตือน");
     }
 
     const body = await request.json();

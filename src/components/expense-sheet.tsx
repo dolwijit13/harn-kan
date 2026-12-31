@@ -10,7 +10,6 @@ import {
   ItemizedEditor,
   PairView,
   PayerView,
-  spaceLatin,
   SplitView,
   type DraftItemRow,
   type PairOption,
@@ -29,7 +28,7 @@ import {
   convertToBaseCents,
   decimalToCents,
 } from "@/lib/money";
-import { getTodayDateString } from "@/lib/utils";
+import { getTodayDateString, spaceLatin } from "@/lib/utils";
 import type { SplitType } from "@/db/schema";
 import type { ExpenseDTO, GroupDetailDTO, MeDTO } from "@/lib/types";
 
@@ -69,7 +68,7 @@ export function ExpenseSheet() {
             onViewChange={setView}
           />
         ) : (
-          <div className="h-64 animate-pulse rounded-2xl bg-surface-muted" />
+          <div className="h-64 animate-pulse rounded-xl bg-surface-muted" />
         )}
       </div>
     </ModalShell>
@@ -171,7 +170,7 @@ function ExpenseForm({
     try {
       const params = new URLSearchParams({ from, to, date });
       const res = await fetch(`/api/fx?${params.toString()}`, { cache: "no-store" });
-      if (!res.ok) throw new Error(`Rate lookup failed (${res.status})`);
+      if (!res.ok) throw new Error(`ดึงเรตไม่สำเร็จ (${res.status})`);
       const data = (await res.json()) as { rate: string; source: "cache" | "frankfurter" };
       if (lookup === fxLookup.current) applyRate(data.rate, data.source);
     } catch {
@@ -227,7 +226,7 @@ function ExpenseForm({
         const validItems = itemRows.filter((it) => Number(it.amount) > 0);
         if (validItems.length === 0) return { ...empty, error: "ใส่ราคารายการเพื่อดูยอดหาร" };
         const res = calculateItemizedSplits({
-          items: validItems.map((it) => ({ ...it, name: it.name.trim() || "Item" })),
+          items: validItems.map((it) => ({ ...it, name: it.name.trim() || "รายการ" })),
           serviceChargePct: serviceChargePct || "0",
           vatPct: vatPct || "0",
           exchangeRate: hasRate ? exchangeRate : "1",
@@ -375,7 +374,7 @@ function ExpenseForm({
       return;
     }
     if (!hasRate) {
-      setError(fxLoading ? "กำลังดึงเรท รอสักครู่" : "กรุณาใส่เรท");
+      setError(fxLoading ? "กำลังดึงเรต รอสักครู่" : "กรุณาใส่เรต");
       return;
     }
     if (!preview.splits) {
@@ -389,7 +388,7 @@ function ExpenseForm({
             items: itemRows
               .filter((r) => Number(r.amount) > 0)
               .map((r) => ({
-                name: r.name.trim() || "Item",
+                name: r.name.trim() || "รายการ",
                 amount: centsToDecimal(decimalToCents(r.amount)),
                 assignedUserIds: r.assignedUserIds,
               })),
@@ -443,7 +442,7 @@ function ExpenseForm({
         });
         if (!receiptRes.ok) {
           const rBody = (await receiptRes.json().catch(() => ({}))) as { error?: string };
-          throw new Error(`บันทึกรายการแล้ว แต่แนบสลิปไม่สำเร็จ: ${rBody.error ?? "upload error"}`);
+          throw new Error(`บันทึกรายการแล้ว แต่แนบสลิปไม่สำเร็จ: ${rBody.error ?? "อัปโหลดไม่ได้"}`);
         }
       }
 
@@ -587,7 +586,7 @@ function ExpenseForm({
             value={description}
             onChange={(e) => setDescription(e.target.value)}
             maxLength={120}
-            className="h-12 min-w-0 flex-1 rounded-none border-b-2 border-line bg-transparent text-lg text-ink placeholder:text-ink-muted/70 focus:border-brand focus:outline-none"
+            className="h-12 min-w-0 flex-1 rounded-none border-b-2 border-line bg-transparent text-lg text-ink placeholder:text-ink-muted focus:border-brand focus:outline-none"
             autoFocus={!description}
           />
         </div>
@@ -622,7 +621,7 @@ function ExpenseForm({
               value={originalAmount}
               onChange={(e) => setOriginalAmount(e.target.value)}
               aria-label="จำนวนเงิน"
-              className="h-12 min-w-0 flex-1 rounded-none border-b-2 border-line bg-transparent text-3xl font-bold tabular-nums text-ink placeholder:text-ink-muted/40 focus:border-brand focus:outline-none"
+              className="h-12 min-w-0 flex-1 rounded-none border-b-2 border-line bg-transparent text-3xl font-bold tabular-nums text-ink placeholder:text-ink-muted placeholder:opacity-70 focus:border-brand focus:outline-none"
             />
           )}
         </div>
@@ -639,7 +638,7 @@ function ExpenseForm({
                 value={exchangeRate}
                 onChange={(e) => applyRate(e.target.value, "manual")}
                 className="h-9 w-24 rounded-lg border border-line bg-surface px-2 tabular-nums text-ink focus:border-brand focus:outline-none"
-                aria-label="เรท"
+                aria-label="เรต"
               />
               {baseCurrency}
               <button
@@ -647,7 +646,7 @@ function ExpenseForm({
                 onClick={() => void fetchFxRate(originalCurrency, baseCurrency, expenseDate)}
                 disabled={fxLoading}
                 className="p-1.5 text-brand"
-                aria-label="ดึงเรทใหม่"
+                aria-label="ดึงเรตใหม่"
               >
                 <RefreshCw className={`h-4 w-4 ${fxLoading ? "animate-spin" : ""}`} />
               </button>
@@ -655,7 +654,7 @@ function ExpenseForm({
             <p
               className={`mt-1 min-h-5 font-semibold tabular-nums ${hasRate || fxLoading ? "text-ink" : "text-owe"}`}
             >
-              {!hasRate && (fxLoading ? "กำลังดึงเรท..." : "ไม่มีเรท ใส่เองได้เลย")}
+              {!hasRate && (fxLoading ? "กำลังดึงเรต..." : "ไม่มีเรต ใส่เองได้เลย")}
               {preview.baseCents > 0 && `≈ ${formatMoneyFromCents(preview.baseCents, baseCurrency)}`}
               {hasRate && fxSource === "manual" && " (แก้เอง)"}
             </p>
@@ -741,7 +740,7 @@ function ExpenseForm({
         <button
           type="submit"
           disabled={submitting}
-          className="h-12 w-full rounded-2xl bg-brand text-base font-bold text-white hover:bg-brand-hover disabled:opacity-60"
+          className="hk-btn hk-btn-primary w-full"
         >
           {submitting ? "กำลังบันทึก..." : "บันทึก"}
         </button>

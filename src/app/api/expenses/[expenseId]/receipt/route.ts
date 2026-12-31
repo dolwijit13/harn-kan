@@ -35,7 +35,7 @@ export async function GET(
       .where(and(eq(expenses.id, expenseId), isNull(expenses.deletedAt)))
       .limit(1);
 
-    if (!exp) throw new HttpError(404, "Expense not found");
+    if (!exp) throw new HttpError(404, "ไม่พบรายการนี้");
     await requireGroupMember(user.id, exp.groupId);
 
     const [receipt] = await db
@@ -48,7 +48,7 @@ export async function GET(
       .where(eq(expenseReceipts.expenseId, expenseId))
       .limit(1);
 
-    if (!receipt) throw new HttpError(404, "No receipt attached");
+    if (!receipt) throw new HttpError(404, "รายการนี้ไม่มีสลิป");
 
     const bytes = Buffer.from(receipt.dataBase64, "base64");
     return new NextResponse(bytes, {
@@ -88,13 +88,13 @@ export async function POST(
       .where(and(eq(expenses.id, expenseId), isNull(expenses.deletedAt)))
       .limit(1);
 
-    if (!exp) throw new HttpError(404, "Expense not found");
+    if (!exp) throw new HttpError(404, "ไม่พบรายการนี้");
     await requireGroupMember(user.id, exp.groupId);
 
     const formData = await request.formData();
     const file = formData.get("file");
     if (!(file instanceof File)) {
-      throw new HttpError(400, "Receipt image file is required");
+      throw new HttpError(400, "กรุณาเลือกรูปสลิป");
     }
 
     const arrayBuf = await file.arrayBuffer();
@@ -105,7 +105,7 @@ export async function POST(
         originalName: file.name,
       });
     } catch (e) {
-      throw new HttpError(400, e instanceof Error ? e.message : "Invalid receipt file");
+      throw new HttpError(400, e instanceof Error ? e.message : "ใช้รูปนี้ไม่ได้");
     }
 
     await db.delete(expenseReceipts).where(eq(expenseReceipts.expenseId, expenseId));
@@ -130,7 +130,7 @@ export async function POST(
       action: "receipt_uploaded",
       entityType: "expense",
       entityId: expenseId,
-      summary: `Attached receipt to "${exp.description}"`,
+      summary: `แนบสลิปใน "${exp.description}"`,
     });
 
     return jsonNoStore(
@@ -166,7 +166,7 @@ export async function DELETE(
       .where(and(eq(expenses.id, expenseId), isNull(expenses.deletedAt)))
       .limit(1);
 
-    if (!exp) throw new HttpError(404, "Expense not found");
+    if (!exp) throw new HttpError(404, "ไม่พบรายการนี้");
     await requireGroupMember(user.id, exp.groupId);
 
     await db.delete(expenseReceipts).where(eq(expenseReceipts.expenseId, expenseId));

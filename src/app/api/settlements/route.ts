@@ -2,6 +2,7 @@ import { and, desc, eq, inArray, isNull } from "drizzle-orm";
 import { z } from "zod";
 import { getDb } from "@/db";
 import { groupMembers, groups, settlements, users } from "@/db/schema";
+import { formatMoneyFromDecimal } from "@/lib/currencies";
 import { logActivity } from "@/lib/activity";
 import { centsToDecimal, decimalToCents } from "@/lib/money";
 import { notifyGroupMembers } from "@/lib/push";
@@ -94,12 +95,12 @@ export async function POST(request: Request) {
     ]);
 
     const groupRow = groupRows[0];
-    if (!groupRow) throw new HttpError(404, "Group not found");
+    if (!groupRow) throw new HttpError(404, "ไม่พบกลุ่มนี้");
     const payer = members.find((m) => m.userId === parsed.fromUserId);
     const receiver = members.find((m) => m.userId === parsed.toUserId);
 
     if (!payer || !receiver) {
-      throw new HttpError(400, "Both users must be members of this group");
+      throw new HttpError(400, "คนโอนและคนรับต้องอยู่ในกลุ่มนี้");
     }
 
     const amountCents = decimalToCents(parsed.amountBase);
@@ -117,7 +118,7 @@ export async function POST(request: Request) {
       })
       .returning();
 
-    const amount = `${created.amountBase} ${created.currency}`;
+    const amount = formatMoneyFromDecimal(created.amountBase, created.currency);
 
     void logActivity({
       groupId: parsed.groupId,
@@ -125,17 +126,17 @@ export async function POST(request: Request) {
       action: "settlement_created",
       entityType: "settlement",
       entityId: created.id,
-      summary: `Recorded settlement of ${amount}`,
+      summary: `บันทึกการโอน ${amount}`,
     });
 
     void notifyGroupMembers({
       groupId: parsed.groupId,
       actorId: user.id,
-      title: "Settlement Recorded",
+      title: "บันทึกการโอน",
       action:
         user.id === payer.userId
-          ? `paid ${receiver.name ?? "Member"} ${amount}`
-          : `recorded that ${payer.name ?? "Member"} paid ${receiver.name ?? "Member"} ${amount}`,
+          ? `โอนให้ ${receiver.name ?? "สมาชิก"} ${amount}`
+          : `บันทึกว่า ${payer.name ?? "สมาชิก"} โอนให้ ${receiver.name ?? "สมาชิก"} ${amount}`,
       url: "/expenses?tab=settlements",
     });
 

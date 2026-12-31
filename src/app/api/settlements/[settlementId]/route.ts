@@ -2,6 +2,7 @@ import { and, eq, inArray, isNull } from "drizzle-orm";
 import { z } from "zod";
 import { getDb } from "@/db";
 import { groupMembers, settlements, users } from "@/db/schema";
+import { formatMoneyFromDecimal } from "@/lib/currencies";
 import { logActivity } from "@/lib/activity";
 import { notifyGroupMembers } from "@/lib/push";
 import {
@@ -35,13 +36,13 @@ export async function DELETE(
       .where(and(eq(settlements.id, settlementId), isNull(settlements.deletedAt)))
       .limit(1);
 
-    if (!existing) throw new HttpError(404, "Settlement not found");
+    if (!existing) throw new HttpError(404, "ไม่พบการโอนนี้");
     await requireGroupMember(user.id, existing.groupId);
 
     if (user.id !== existing.createdBy && user.id !== existing.toUserId) {
       throw new HttpError(
         403,
-        "Only the person who recorded this settlement or the person who was paid can undo it."
+        "คนที่บันทึกหรือคนรับเงินเท่านั้นที่ยกเลิกการโอนนี้ได้"
       );
     }
 
@@ -58,7 +59,7 @@ export async function DELETE(
     const payer = members.find((m) => m.id === existing.fromUserId);
     const receiver = members.find((m) => m.id === existing.toUserId);
     if (!payer || !receiver) {
-      throw new HttpError(409, "This settlement can't be undone, because one of the two has left.");
+      throw new HttpError(409, "ยกเลิกการโอนนี้ไม่ได้ เพราะมีคนหนึ่งออกจากกลุ่มแล้ว");
     }
 
     const undone = await db
@@ -66,13 +67,13 @@ export async function DELETE(
       .set({ deletedAt: new Date() })
       .where(and(eq(settlements.id, settlementId), isNull(settlements.deletedAt)))
       .returning({ id: settlements.id });
-    if (undone.length === 0) throw new HttpError(404, "Settlement not found");
+    if (undone.length === 0) throw new HttpError(404, "ไม่พบการโอนนี้");
 
-    const amount = `${existing.amountBase} ${existing.currency}`;
+    const amount = formatMoneyFromDecimal(existing.amountBase, existing.currency);
     const action =
       user.id === existing.createdBy
-        ? `undid the settlement of ${amount} from ${payer.name ?? "Member"} to ${receiver.name ?? "Member"}`
-        : `didn't receive ${amount} from ${payer.name ?? "Member"}, so the debt is open again`;
+        ? `ยกเลิกการโอน ${amount} จาก ${payer.name ?? "สมาชิก"} ให้ ${receiver.name ?? "สมาชิก"}`
+        : `ยังไม่ได้รับ ${amount} จาก ${payer.name ?? "สมาชิก"} ยอดค้างจึงกลับมา`;
 
     void logActivity({
       groupId: existing.groupId,
@@ -86,7 +87,7 @@ export async function DELETE(
     void notifyGroupMembers({
       groupId: existing.groupId,
       actorId: user.id,
-      title: "Settlement Undone",
+      title: "ยกเลิกการโอน",
       action,
       url: "/expenses?tab=settlements",
     });

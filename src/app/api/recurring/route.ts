@@ -2,6 +2,7 @@ import { asc, eq } from "drizzle-orm";
 import { z } from "zod";
 import { getDb } from "@/db";
 import { categories, groupMembers, recurringExpenses, users } from "@/db/schema";
+import { formatMoneyFromDecimal } from "@/lib/currencies";
 import { logActivity } from "@/lib/activity";
 import { centsToDecimal, decimalToCents } from "@/lib/money";
 import { getAnchorDay } from "@/lib/recurring";
@@ -110,14 +111,14 @@ export async function POST(request: Request) {
         .limit(1),
     ]);
 
-    if (categoryRows.length === 0) throw new HttpError(400, "Invalid category selected");
+    if (categoryRows.length === 0) throw new HttpError(400, "หมวดหมู่นี้ใช้ไม่ได้");
     const memberSet = new Set(members.map((m) => m.userId));
     if (!memberSet.has(parsed.paidBy)) {
-      throw new HttpError(400, "Payer must be a member of this group");
+      throw new HttpError(400, "คนจ่ายต้องอยู่ในกลุ่มนี้");
     }
     for (const p of parsed.participants) {
       if (!memberSet.has(p.userId)) {
-        throw new HttpError(400, "All split participants must be members of this group");
+        throw new HttpError(400, "คนที่หารต้องอยู่ในกลุ่มนี้ทุกคน");
       }
     }
 
@@ -148,7 +149,7 @@ export async function POST(request: Request) {
       action: "recurring_created",
       entityType: "recurring",
       entityId: created.id,
-      summary: `Scheduled ${parsed.frequency} bill "${parsed.description}" (${amountStr} ${parsed.originalCurrency})`,
+      summary: `เพิ่มบิลประจำ "${parsed.description}" (${formatMoneyFromDecimal(amountStr, parsed.originalCurrency)})`,
     });
 
     return jsonNoStore({ id: created.id }, 201);

@@ -22,7 +22,7 @@ export async function getExchangeRate(
   const to = toRaw.toUpperCase();
 
   if (!isSupportedCurrency(from) || !isSupportedCurrency(to)) {
-    throw new Error("Unsupported currency code.");
+    throw new Error("ไม่รองรับสกุลเงินนี้");
   }
   if (!DATE_RE.test(dateRaw)) {
     throw new Error("Invalid date format (expected YYYY-MM-DD).");
@@ -81,7 +81,7 @@ export async function getExchangeRate(
   }
 
   if (!response.ok) {
-    throw new Error("Unable to fetch exchange rate right now. You can enter it manually.");
+    throw new Error("ดึงเรตไม่ได้ตอนนี้ ใส่เรตเองได้");
   }
 
   const payload = (await response.json()) as {
@@ -91,7 +91,7 @@ export async function getExchangeRate(
 
   const fetchedRate = payload.rates?.[to];
   if (typeof fetchedRate !== "number" || !Number.isFinite(fetchedRate) || fetchedRate <= 0) {
-    throw new Error(`No exchange rate available for ${from} to ${to}.`);
+    throw new Error(`ไม่มีเรต ${from} เป็น ${to}`);
   }
 
   const rateStr = fetchedRate.toFixed(6);

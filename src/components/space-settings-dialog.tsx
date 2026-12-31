@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Check, LogOut, Trash2 } from "lucide-react";
+import { Check } from "lucide-react";
 import { ModalShell } from "./modal-shell";
 import { ConfirmDialog } from "./confirm-dialog";
 import { useWorkspace } from "./workspace-provider";
@@ -40,7 +40,7 @@ export function SpaceSettingsDialog({
     queryKey: ["group", group?.id],
     queryFn: async () => {
       const res = await fetch(`/api/groups/${group!.id}`, { cache: "no-store" });
-      if (!res.ok) throw new Error("Failed to load members");
+      if (!res.ok) throw new Error("โหลดสมาชิกไม่สำเร็จ");
       return res.json() as Promise<GroupDetailDTO>;
     },
     enabled: Boolean(group),
@@ -56,7 +56,7 @@ export function SpaceSettingsDialog({
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!name.trim()) {
-      setError("กรุณาใส่ชื่อ Space");
+      setError("กรุณาใส่ชื่อกลุ่ม");
       return;
     }
     setSaving(true);
@@ -123,102 +123,94 @@ export function SpaceSettingsDialog({
 
   return (
     <>
-      <ModalShell open={Boolean(group)} onClose={onClose} title="Space Settings">
-        <div className="space-y-5">
-          {/* General */}
-          <form onSubmit={handleSave} className="space-y-3">
+      <ModalShell open={Boolean(group)} onClose={onClose} title="ตั้งค่ากลุ่ม">
+        <div className="space-y-6 pb-2">
+          <form onSubmit={handleSave} className="space-y-4">
             <div>
-              <label className="mb-1 block text-xs font-medium text-ink-muted">ชื่อ Space</label>
+              <label htmlFor="space-name" className="hk-label">
+                ชื่อกลุ่ม
+              </label>
               <input
+                id="space-name"
                 type="text"
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 maxLength={80}
-                className="w-full rounded-xl border border-line bg-surface px-3.5 py-2.5 text-sm text-ink focus:border-brand focus:outline-none"
+                className="hk-field"
                 required
               />
             </div>
-
             <div>
-              <label className="mb-1 block text-xs font-medium text-ink-muted">สกุลเงินหลัก (Base)</label>
+              <label htmlFor="space-currency" className="hk-label">
+                สกุลเงินของกลุ่ม
+              </label>
               <select
+                id="space-currency"
                 value={defaultCurrency}
                 onChange={(e) => setDefaultCurrency(e.target.value)}
-                className="w-full rounded-xl border border-line bg-surface px-3 py-2.5 text-sm font-medium text-ink focus:border-brand focus:outline-none"
+                className="hk-field"
               >
                 {SUPPORTED_CURRENCIES.map((c) => (
                   <option key={c.code} value={c.code}>
-                    {c.code} ({c.symbol}) — {c.name}
+                    {c.code} {c.name}
                   </option>
                 ))}
               </select>
             </div>
 
-            <button
-              type="submit"
-              disabled={saving}
-              className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl bg-brand py-2.5 text-sm font-semibold text-white hover:bg-brand-hover disabled:opacity-60"
-            >
-              {saved ? <Check className="h-4 w-4" /> : null}
+            {error && (
+              <p className="hk-error" role="alert">
+                {error}
+              </p>
+            )}
+
+            <button type="submit" disabled={saving} className="hk-btn hk-btn-primary w-full">
+              {saved && <Check className="h-4 w-4" />}
               {saving ? "กำลังบันทึก..." : saved ? "บันทึกแล้ว" : "บันทึก"}
             </button>
           </form>
 
-          {/* Members */}
-          <div className="space-y-2 border-t border-line pt-4">
-            <h3 className="text-xs font-semibold uppercase tracking-wider text-ink-muted">
-              สมาชิก ({memberCount})
-            </h3>
+          <section>
+            <h3 className="text-[15px] font-semibold text-ink">สมาชิก {memberCount} คน</h3>
             {detailQuery.isLoading ? (
-              <div className="h-12 animate-pulse rounded-xl bg-surface-muted" />
+              <div className="mt-2 h-12 animate-pulse rounded-xl bg-surface-muted" />
             ) : (
-              <ul className="divide-y divide-line rounded-xl border border-line">
+              <ul className="divide-y divide-line">
                 {members.map((m) => (
-                  <li key={m.id} className="flex items-center justify-between px-3 py-2 text-xs">
+                  <li key={m.id} className="flex items-center justify-between gap-3 py-2.5">
                     <div className="min-w-0">
-                      <p className="truncate font-semibold text-ink">
+                      <p className="truncate text-[15px]">
                         {m.name ?? m.email}
                         {m.id === me?.id ? " (คุณ)" : ""}
                       </p>
-                      <p className="truncate text-[11px] text-ink-muted">{m.email}</p>
+                      <p className="truncate text-[13px] text-ink-muted">{m.email}</p>
                     </div>
                     {m.role === "owner" && (
-                      <span className="shrink-0 rounded-full bg-brand-soft px-2 py-0.5 text-[10px] font-semibold text-brand">
-                        Owner
-                      </span>
+                      <span className="shrink-0 text-[13px] text-ink-muted">เจ้าของ</span>
                     )}
                   </li>
                 ))}
               </ul>
             )}
-          </div>
+          </section>
 
-          {error && (
-            <div className="rounded-xl bg-owe-soft px-3 py-2 text-xs font-medium text-owe">
-              {error}
-            </div>
-          )}
-
-          {/* Danger Zone */}
-          <div className="space-y-2 border-t border-line pt-4">
+          <div className="space-y-2">
             {canLeave && (
               <button
                 type="button"
                 onClick={() => setConfirmMode("leave")}
-                className="flex w-full items-center justify-center gap-1.5 rounded-xl border border-line px-4 py-2.5 text-xs font-semibold text-ink hover:bg-surface-muted transition-colors"
+                className="hk-btn hk-btn-plain w-full"
               >
-                <LogOut className="h-3.5 w-3.5" />
-                ออกจาก Space นี้
+                ออกจากกลุ่ม
               </button>
             )}
             {canDelete && (
               <button
                 type="button"
                 onClick={() => setConfirmMode("delete")}
-                className="flex w-full items-center justify-center gap-1.5 rounded-xl border border-owe/30 bg-owe-soft px-4 py-2.5 text-xs font-semibold text-owe hover:opacity-90 transition-opacity"
+                className="hk-btn hk-btn-danger w-full"
               >
-                <Trash2 className="h-3.5 w-3.5" />
-                ลบ Space นี้ถาวร
+                ลบกลุ่มถาวร
               </button>
             )}
           </div>
@@ -228,8 +220,8 @@ export function SpaceSettingsDialog({
       <ConfirmDialog
         open={confirmMode === "leave"}
         title={`ออกจาก "${group.name}"?`}
-        description="คุณจะไม่เห็นรายการใน Space นี้อีก แต่สมาชิกที่เหลือยังใช้งานต่อได้ (หากคุณเป็น Owner ระบบจะโอนสิทธิ์ให้สมาชิกคนถัดไปอัตโนมัติ)"
-        confirmLabel="ออก"
+        description="คุณจะไม่เห็นรายการในกลุ่มนี้อีก แต่คนอื่นยังใช้ต่อได้ ถ้าคุณเป็นเจ้าของ กลุ่มจะโอนให้สมาชิกคนถัดไป"
+        confirmLabel="ออกจากกลุ่ม"
         destructive
         loading={actionLoading}
         onConfirm={() => void handleConfirmDanger()}
@@ -239,7 +231,7 @@ export function SpaceSettingsDialog({
       <ConfirmDialog
         open={confirmMode === "delete"}
         title={`ลบ "${group.name}"?`}
-        description="รายการค่าใช้จ่าย สลิป คอมเมนต์ และประวัติการโอนทั้งหมดใน Space นี้จะถูกลบถาวรและไม่สามารถกู้คืนได้"
+        description="รายการ สลิป คอมเมนต์ และการโอนทั้งหมดในกลุ่มนี้จะหายไป และกู้คืนไม่ได้"
         confirmLabel="ลบถาวร"
         destructive
         loading={actionLoading}

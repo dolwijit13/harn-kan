@@ -33,7 +33,7 @@ export async function requireUser(): Promise<{
 }> {
   const session = await auth();
   if (!session?.user?.id || !session.user.email) {
-    throw new HttpError(401, "Authentication required");
+    throw new HttpError(401, "กรุณาเข้าสู่ระบบ");
   }
   return {
     id: session.user.id,
@@ -53,7 +53,7 @@ export async function requireGroupMember(userId: string, groupId: string): Promi
     .limit(1);
 
   if (rows.length === 0) {
-    throw new HttpError(403, "You do not have access to this space");
+    throw new HttpError(403, "คุณไม่ได้อยู่ในกลุ่มนี้");
   }
   return rows[0].role;
 }
@@ -89,7 +89,7 @@ export function verifySameOrigin(request: Request): void {
 export function enforceRateLimit(key: string, limit = 60, windowMs = 60_000): void {
   const res = checkRateLimit({ key, limit, windowMs });
   if (!res.allowed) {
-    throw new HttpError(429, `Too many requests. Please retry in ${res.retryAfterSeconds}s.`);
+    throw new HttpError(429, `ทำรายการถี่เกินไป ลองใหม่ใน ${res.retryAfterSeconds} วินาที`);
   }
 }
 
@@ -101,7 +101,7 @@ export function handleApiError(err: unknown): NextResponse {
     const firstIssue = err.issues[0];
     return jsonNoStore(
       {
-        error: firstIssue ? firstIssue.message : "Invalid request payload",
+        error: firstIssue ? firstIssue.message : "ข้อมูลไม่ถูกต้อง",
         issues: err.issues.map((i) => ({ path: i.path.join("."), message: i.message })),
       },
       400
@@ -109,9 +109,9 @@ export function handleApiError(err: unknown): NextResponse {
   }
   if (err instanceof Error && err.message.includes("DATABASE_URL")) {
     console.error("[api] Missing DATABASE_URL configuration");
-    return jsonNoStore({ error: "Database is not configured on this server." }, 503);
+    return jsonNoStore({ error: "เซิร์ฟเวอร์ยังไม่ได้ต่อฐานข้อมูล" }, 503);
   }
   // Never expose raw SQL errors, stack traces, or internal details to clients.
   console.error("[api] Unexpected error:", err instanceof Error ? err.message : "Unknown error");
-  return jsonNoStore({ error: "Something went wrong. Please try again." }, 500);
+  return jsonNoStore({ error: "เกิดข้อผิดพลาด ลองใหม่อีกครั้ง" }, 500);
 }

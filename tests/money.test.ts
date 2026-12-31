@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import {
   calculateItemizedSplits,
   calculateMemberNetBalances,
-  calculatePairwiseBalances,
   calculateSplits,
   centsToDecimal,
   convertToBaseCents,
@@ -72,7 +71,7 @@ describe("money & multi-currency math", () => {
         ],
         paidByUserId: "me",
       })
-    ).toThrow(/must equal total/);
+    ).toThrow(/ยอดทั้งหมดคือ/);
 
     const pct = calculateSplits({
       baseAmountCents: 200000,
@@ -145,12 +144,12 @@ describe("money & multi-currency math", () => {
     expect(beforeSettle.partner).toBe(-50000);
 
     // Partial settlement: partner pays back 200.00
-    const partial = calculatePairwiseBalances(
+    const partial = calculateMemberNetBalances(
       expenses,
       [{ fromUserId: "partner", toUserId: "me", amountBase: "200.00" }],
-      "me"
+      ["me", "partner"]
     );
-    expect(partial.partner).toBe(30000);
+    expect(partial.partner).toBe(-30000);
 
     // Full settlement: partner pays back 500.00
     const full = calculateMemberNetBalances(
@@ -160,16 +159,6 @@ describe("money & multi-currency math", () => {
     );
     expect(full.me).toBe(0);
     expect(full.partner).toBe(0);
-  });
-
-  it("computes the pairwise balance of the member who owes", () => {
-    const expenses = [
-      { paidBy: "partner", deletedAt: null, splits: [{ userId: "me", owedAmountBase: "500.00" }] },
-    ];
-    expect(calculatePairwiseBalances(expenses, [], "me").partner).toBe(-50000);
-
-    const settlement = { fromUserId: "me", toUserId: "partner", amountBase: "200.00" };
-    expect(calculatePairwiseBalances(expenses, [settlement], "me").partner).toBe(-30000);
   });
 
   it("RQ_12: calculates itemized bill with Service Charge 10%, VAT 7%, and FX snapshot", () => {

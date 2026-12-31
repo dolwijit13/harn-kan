@@ -59,15 +59,15 @@ export function validateReceiptUpload(params: {
   const { buffer, originalName, maxBytes = MAX_RECEIPT_BYTES } = params;
 
   if (!buffer || buffer.length === 0) {
-    throw new Error("Uploaded file is empty.");
+    throw new Error("ไฟล์นี้ว่างเปล่า");
   }
   if (buffer.length > maxBytes) {
-    throw new Error(`Receipt image must be smaller than ${Math.floor(maxBytes / (1024 * 1024))} MB.`);
+    throw new Error(`รูปสลิปต้องเล็กกว่า ${Math.floor(maxBytes / (1024 * 1024))} MB`);
   }
 
   const detected = detectImageMimeByMagicBytes(buffer);
   if (!detected) {
-    throw new Error("Only valid JPEG, PNG, or WebP receipt images are allowed.");
+    throw new Error("ใช้ได้เฉพาะรูป JPEG, PNG หรือ WebP");
   }
 
   const base = path.basename(originalName || `receipt.${detected.extension}`);

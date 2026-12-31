@@ -26,6 +26,7 @@ const config: Config = {
         canvas: "var(--bg-canvas)",
         surface: "var(--bg-surface)",
         "surface-muted": "var(--bg-surface-muted)",
+        selected: "var(--bg-selected)",
         ink: "var(--text-ink)",
         "ink-muted": "var(--text-muted)",
         line: "var(--border-line)",
@@ -33,6 +34,9 @@ const config: Config = {
           DEFAULT: "var(--color-brand)",
           hover: "var(--color-brand-hover)",
           soft: "var(--color-brand-soft)",
+        },
+        on: {
+          brand: "var(--color-on-brand)",
         },
         owe: {
           DEFAULT: "var(--color-owe)",

@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { getDb } from "@/db";
 import { expenses } from "@/db/schema";
+import { formatMoneyFromDecimal } from "@/lib/currencies";
 import { logActivity } from "@/lib/activity";
 import { insertSplits, prepareExpense } from "@/lib/expense-write";
 import { notifyGroupMembers } from "@/lib/push";
@@ -81,14 +82,14 @@ export async function POST(request: Request) {
       action: "expense_created",
       entityType: "expense",
       entityId: expenseId,
-      summary: `Added "${parsed.description}" (${values.baseAmount} ${values.baseCurrency})`,
+      summary: `เพิ่ม "${parsed.description}" (${formatMoneyFromDecimal(values.baseAmount, values.baseCurrency)})`,
     });
 
     void notifyGroupMembers({
       groupId: parsed.groupId,
       actorId: user.id,
-      title: `${groupName} · New Expense`,
-      action: `added "${parsed.description}" (${values.baseAmount} ${values.baseCurrency})`,
+      title: `${groupName} · รายการใหม่`,
+      action: `เพิ่ม "${parsed.description}" (${formatMoneyFromDecimal(values.baseAmount, values.baseCurrency)})`,
       url: "/expenses",
     });
 

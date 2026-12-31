@@ -4,7 +4,8 @@ import { useEffect, useState } from "react";
 import { useTheme } from "next-themes";
 import { signOut } from "next-auth/react";
 import { useQueryClient } from "@tanstack/react-query";
-import { Bell, Check, LogOut, Smartphone } from "lucide-react";
+import { Check } from "lucide-react";
+import { SegmentedControl } from "@/components/segmented-control";
 import { useWorkspace } from "@/components/workspace-provider";
 import { SUPPORTED_CURRENCIES } from "@/lib/currencies";
 import { clearAllPersistedCaches } from "@/lib/query-cache";
@@ -26,6 +27,7 @@ export default function SettingsPage() {
   const { theme, setTheme } = useTheme();
   const queryClient = useQueryClient();
 
+  const [mounted, setMounted] = useState(false);
   const [name, setName] = useState(me?.name ?? "");
   const [defaultCurrency, setDefaultCurrency] = useState(me?.defaultCurrency ?? "THB");
   const [saving, setSaving] = useState(false);
@@ -38,6 +40,8 @@ export default function SettingsPage() {
   const [pushSubscribed, setPushSubscribed] = useState(false);
   const [pushBusy, setPushBusy] = useState(false);
   const [pushNote, setPushNote] = useState<string | null>(null);
+
+  useEffect(() => setMounted(true), []);
 
   useEffect(() => {
     if (!me) return;
@@ -81,7 +85,7 @@ export default function SettingsPage() {
       });
       if (!res.ok) {
         const body = (await res.json().catch(() => ({}))) as { error?: string };
-        throw new Error(body.error ?? "Failed to save settings");
+        throw new Error(body.error ?? "บันทึกไม่สำเร็จ");
       }
       const updated = (await res.json()) as {
         id: string;
@@ -95,7 +99,7 @@ export default function SettingsPage() {
       setSaved(true);
       setTimeout(() => setSaved(false), 2000);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to save settings");
+      setError(err instanceof Error ? err.message : "บันทึกไม่สำเร็จ");
     } finally {
       setSaving(false);
     }
@@ -117,11 +121,11 @@ export default function SettingsPage() {
         });
         await existing.unsubscribe();
         setPushSubscribed(false);
-        setPushNote("Push notifications disabled.");
+        setPushNote("ปิดแจ้งเตือนแล้ว");
       } else {
         const permission = await Notification.requestPermission();
         if (permission !== "granted") {
-          setPushNote("Notification permission was denied in browser settings.");
+          setPushNote("ยังไม่ได้อนุญาตแจ้งเตือน เปิดได้ในการตั้งค่าของเครื่อง");
           return;
         }
         const sub = await reg.pushManager.subscribe({
@@ -135,13 +139,13 @@ export default function SettingsPage() {
         });
         if (!res.ok) {
           const body = (await res.json().catch(() => ({}))) as { error?: string };
-          throw new Error(body.error ?? "Failed to enable push notifications");
+          throw new Error(body.error ?? "เปิดแจ้งเตือนไม่สำเร็จ");
         }
         setPushSubscribed(true);
-        setPushNote("Push notifications enabled on this device.");
+        setPushNote("เปิดแจ้งเตือนบนเครื่องนี้แล้ว");
       }
     } catch (err) {
-      setPushNote(err instanceof Error ? err.message : "Unable to update notification settings.");
+      setPushNote(err instanceof Error ? err.message : "เปลี่ยนการแจ้งเตือนไม่สำเร็จ");
     } finally {
       setPushBusy(false);
     }
@@ -157,157 +161,115 @@ export default function SettingsPage() {
   };
 
   return (
-    <div className="space-y-5">
-      <h1 className="text-xl font-bold tracking-tight text-ink">Settings</h1>
-
-      {/* Profile & Default Currency */}
-      <form
-        onSubmit={handleSave}
-        className="space-y-4 rounded-2xl border border-line bg-surface p-5"
-      >
-        <h2 className="text-sm font-semibold text-ink">Profile & Currency</h2>
-
-        <div>
-          <label className="mb-1.5 block text-xs font-medium text-ink-muted">
-            ชื่อที่แสดง (ชื่อเล่น)
-          </label>
-          <input
-            type="text"
-            placeholder="เช่น บั๊มพ์, เอย"
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            maxLength={80}
-            className="w-full rounded-xl border border-line bg-surface px-3.5 py-2.5 text-sm text-ink focus:border-brand focus:outline-none"
-            required
-          />
-          <p className="mt-1 text-[11px] text-ink-muted">
-            ใช้ชื่อเล่นสั้นๆ จะอ่านง่ายกว่าชื่อจาก Google
-          </p>
-        </div>
-
-        <div>
-          <label className="mb-1.5 block text-xs font-medium text-ink-muted">
-            Default Currency (pre-selected when adding expenses)
-          </label>
-          <select
-            value={defaultCurrency}
-            onChange={(e) => setDefaultCurrency(e.target.value)}
-            className="w-full rounded-xl border border-line bg-surface px-3.5 py-2.5 text-sm font-medium text-ink focus:border-brand focus:outline-none"
-          >
-            {SUPPORTED_CURRENCIES.map((c) => (
-              <option key={c.code} value={c.code}>
-                {c.code} ({c.symbol}) — {c.name}
-              </option>
-            ))}
-          </select>
-        </div>
-
-        {error && (
-          <div className="rounded-xl bg-owe-soft px-3 py-2 text-xs font-medium text-owe">
-            {error}
+    <div className="space-y-6">
+      <form onSubmit={handleSave} className="space-y-2">
+        <h1 className="hk-heading">โปรไฟล์</h1>
+        <div className="space-y-4 rounded-xl bg-surface p-4">
+          <div>
+            <label htmlFor="display-name" className="hk-label">
+              ชื่อเล่น
+            </label>
+            <input
+              id="display-name"
+              type="text"
+              placeholder="เช่น บั๊มพ์, เอย"
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              maxLength={80}
+              className="hk-field"
+              required
+            />
           </div>
-        )}
+          <div>
+            <label htmlFor="default-currency" className="hk-label">
+              สกุลเงินที่ใช้ตอนเพิ่มรายการ
+            </label>
+            <select
+              id="default-currency"
+              value={defaultCurrency}
+              onChange={(e) => setDefaultCurrency(e.target.value)}
+              className="hk-field"
+            >
+              {SUPPORTED_CURRENCIES.map((c) => (
+                <option key={c.code} value={c.code}>
+                  {c.code} {c.name}
+                </option>
+              ))}
+            </select>
+          </div>
 
-        <button
-          type="submit"
-          disabled={saving}
-          className="inline-flex items-center gap-1.5 rounded-xl bg-brand px-4 py-2.5 text-sm font-semibold text-white hover:bg-brand-hover transition-colors disabled:opacity-60"
-        >
-          {saved ? <Check className="h-4 w-4" /> : null}
-          {saving ? "Saving..." : saved ? "Saved" : "Save Preferences"}
-        </button>
+          {error && (
+            <p className="hk-error" role="alert">
+              {error}
+            </p>
+          )}
+
+          <button type="submit" disabled={saving} className="hk-btn hk-btn-primary w-full">
+            {saved && <Check className="h-4 w-4" />}
+            {saving ? "กำลังบันทึก..." : saved ? "บันทึกแล้ว" : "บันทึก"}
+          </button>
+        </div>
       </form>
 
-      {/* Web Push Notifications */}
-      <section className="space-y-3 rounded-2xl border border-line bg-surface p-5">
-        <div className="flex items-center justify-between gap-3">
-          <div className="flex items-center gap-2">
-            <Bell className="h-4 w-4 text-brand" />
-            <h2 className="text-sm font-semibold text-ink">Push Notifications (PWA)</h2>
-          </div>
-
+      <section className="space-y-2">
+        <h2 className="hk-heading">แจ้งเตือน</h2>
+        <div className="flex items-center justify-between gap-3 rounded-xl bg-surface p-4">
+          <p className="text-[15px] leading-snug" role="status">
+            {pushNote ??
+              (!pushSupported
+                ? "เบราว์เซอร์นี้ยังรับแจ้งเตือนไม่ได้ บน iPhone ให้เพิ่มแอปลงหน้าจอโฮมก่อน"
+                : pushConfigured === false
+                  ? "เซิร์ฟเวอร์ยังไม่ได้ตั้งค่าแจ้งเตือน"
+                  : "แจ้งเมื่อมีคนเพิ่ม แก้ ลบรายการ หรือโอนเงิน")}
+          </p>
           {pushSupported && pushConfigured && (
             <button
               type="button"
               onClick={() => void handleTogglePush()}
               disabled={pushBusy}
-              className={`rounded-xl px-3 py-1.5 text-xs font-semibold transition-colors disabled:opacity-60 ${
-                pushSubscribed
-                  ? "border border-line bg-surface-muted text-ink hover:bg-owe-soft hover:text-owe"
-                  : "bg-brand text-white hover:bg-brand-hover"
-              }`}
+              className={`hk-btn shrink-0 ${pushSubscribed ? "hk-btn-plain" : "hk-btn-primary"}`}
             >
-              {pushBusy ? "Updating..." : pushSubscribed ? "Disable" : "Enable"}
+              {pushBusy ? "รอสักครู่" : pushSubscribed ? "ปิดแจ้งเตือน" : "เปิดแจ้งเตือน"}
             </button>
           )}
         </div>
-
-        <p className="text-xs text-ink-muted leading-relaxed">
-          {!pushSupported
-            ? "Web Push is not supported in this browser. On iOS 16.4+, Add to Home Screen first."
-            : pushConfigured === false
-              ? "Server VAPID keys are not set yet. Add NEXT_PUBLIC_VAPID_PUBLIC_KEY and VAPID_PRIVATE_KEY to enable alerts."
-              : "Get notified when your partner logs a new expense or settles up."}
-        </p>
-
-        {pushNote && (
-          <p className="text-xs font-medium text-brand">{pushNote}</p>
-        )}
       </section>
 
-      {/* Theme */}
-      <section className="space-y-3 rounded-2xl border border-line bg-surface p-5">
-        <h2 className="text-sm font-semibold text-ink">Appearance</h2>
-        <div className="grid grid-cols-3 gap-2">
-          {(["light", "dark", "system"] as const).map((t) => (
-            <button
-              key={t}
-              type="button"
-              onClick={() => setTheme(t)}
-              className={`rounded-xl border py-2 text-xs font-semibold capitalize transition-colors ${
-                theme === t
-                  ? "border-brand bg-brand-soft text-brand"
-                  : "border-line text-ink-muted hover:text-ink"
-              }`}
-            >
-              {t}
-            </button>
-          ))}
-        </div>
+      <section className="space-y-2">
+        <h2 className="hk-heading">ธีม</h2>
+        <SegmentedControl
+          label="ธีม"
+          options={[
+            { value: "light", label: "สว่าง" },
+            { value: "dark", label: "มืด" },
+            { value: "system", label: "ตามเครื่อง" },
+          ]}
+          value={mounted ? theme : undefined}
+          onChange={setTheme}
+        />
       </section>
 
-      {/* PWA Install Guide */}
-      <section className="space-y-2.5 rounded-2xl border border-line bg-surface p-5">
-        <div className="flex items-center gap-2">
-          <Smartphone className="h-4 w-4 text-brand" />
-          <h2 className="text-sm font-semibold text-ink">Install as Mobile App (PWA)</h2>
-        </div>
-        <ul className="space-y-1.5 text-xs text-ink-muted leading-relaxed">
-          <li>
-            <strong className="text-ink">iOS (Safari):</strong> Tap the{" "}
-            <span className="font-medium text-ink">Share</span> button, then choose{" "}
-            <span className="font-medium text-ink">Add to Home Screen</span>.
-          </li>
-          <li>
-            <strong className="text-ink">Android (Chrome):</strong> Tap the{" "}
-            <span className="font-medium text-ink">⋮ Menu</span>, then choose{" "}
-            <span className="font-medium text-ink">Install app</span> or{" "}
-            <span className="font-medium text-ink">Add to Home screen</span>.
-          </li>
-        </ul>
+      <section className="space-y-2">
+        <h2 className="hk-heading">เพิ่มลงหน้าจอโฮม</h2>
+        <dl className="hk-list">
+          <div>
+            <dt className="w-20 shrink-0">iPhone</dt>
+            <dd className="text-ink-muted">เปิดใน Safari กดแชร์ แล้วเลือก “เพิ่มไปยังหน้าจอโฮม”</dd>
+          </div>
+          <div>
+            <dt className="w-20 shrink-0">Android</dt>
+            <dd className="text-ink-muted">เปิดใน Chrome กด ⋮ แล้วเลือก “ติดตั้งแอป”</dd>
+          </div>
+        </dl>
       </section>
 
-      {/* Sign Out */}
-      <section className="rounded-2xl border border-line bg-surface p-5">
-        <button
-          type="button"
-          onClick={() => void handleSignOut()}
-          className="inline-flex items-center gap-2 rounded-xl border border-line px-4 py-2.5 text-sm font-semibold text-owe hover:bg-owe-soft transition-colors"
-        >
-          <LogOut className="h-4 w-4" />
-          Sign Out
-        </button>
-      </section>
+      <button
+        type="button"
+        onClick={() => void handleSignOut()}
+        className="hk-btn w-full bg-surface text-owe"
+      >
+        ออกจากระบบ
+      </button>
     </div>
   );
 }
