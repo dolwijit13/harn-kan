@@ -86,9 +86,9 @@ export async function POST(request: Request) {
 
     void notifyGroupMembers({
       groupId: parsed.groupId,
-      excludeUserId: user.id,
+      actorId: user.id,
       title: `${groupName} · New Expense`,
-      body: `${user.name ?? "Someone"} added "${parsed.description}" (${values.baseAmount} ${values.baseCurrency})`,
+      action: `added "${parsed.description}" (${values.baseAmount} ${values.baseCurrency})`,
       url: "/expenses",
     });
 

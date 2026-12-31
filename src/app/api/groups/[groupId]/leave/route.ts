@@ -88,7 +88,7 @@ export async function POST(
       action: "member_left",
       entityType: "group",
       entityId: groupId,
-      summary: `${user.name ?? "A member"} left the space`,
+      summary: "Left the space",
     });
 
     return jsonNoStore({ id: groupId, left: true });

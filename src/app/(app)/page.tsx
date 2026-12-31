@@ -7,7 +7,6 @@ import { Check, Copy, HandCoins, Plus } from "lucide-react";
 import { useWorkspace } from "@/components/workspace-provider";
 import { ExpenseList } from "@/components/expense-list";
 import { formatMoneyFromCents, formatMoneyFromDecimal } from "@/lib/currencies";
-import { centsToDecimal } from "@/lib/money";
 import { getCurrentMonthString, formatMonthLabel } from "@/lib/utils";
 import type { ExpenseDTO } from "@/lib/types";
 import type { MonthlyAnalyticsResult } from "@/lib/analytics";
@@ -135,17 +134,7 @@ export default function HomePage() {
           <div className="flex items-center gap-2">
             <button
               type="button"
-              onClick={() => {
-                if (partner && myNetCents !== 0) {
-                  openSettleUp({
-                    fromUserId: myNetCents < 0 ? me!.id : partner.id,
-                    toUserId: myNetCents < 0 ? partner.id : me!.id,
-                    amount: centsToDecimal(Math.abs(myNetCents)),
-                  });
-                } else {
-                  openSettleUp();
-                }
-              }}
+              onClick={() => openSettleUp()}
               className="inline-flex items-center gap-1.5 rounded-xl border border-line bg-surface-muted px-3.5 py-2 text-xs font-semibold text-ink hover:bg-line/60 transition-colors"
             >
               <HandCoins className="h-4 w-4 text-brand" />

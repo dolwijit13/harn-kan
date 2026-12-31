@@ -125,9 +125,9 @@ export async function POST(request: Request) {
 
     void notifyGroupMembers({
       groupId: parsed.groupId,
-      excludeUserId: user.id,
+      actorId: user.id,
       title: "Settlement Recorded",
-      body: `${user.name ?? "Someone"} recorded a settlement of ${created.amountBase} ${created.currency}`,
+      action: `recorded a settlement of ${created.amountBase} ${created.currency}`,
       url: "/expenses",
     });
 

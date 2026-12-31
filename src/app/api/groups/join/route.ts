@@ -52,7 +52,7 @@ export async function POST(request: Request) {
       action: "member_joined",
       entityType: "group",
       entityId: group.id,
-      summary: `${user.name ?? "A new member"} joined "${group.name}"`,
+      summary: `Joined "${group.name}"`,
     });
 
     return jsonNoStore({ group });

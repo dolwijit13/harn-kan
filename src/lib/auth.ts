@@ -66,7 +66,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth(() => {
       signIn: "/login",
     },
     callbacks: {
-      async jwt({ token, user, trigger, session }) {
+      async jwt({ token, user }) {
         if (user?.id) {
           token.userId = user.id;
           token.name = user.name;
@@ -81,13 +81,6 @@ export const { handlers, auth, signIn, signOut } = NextAuth(() => {
             if (row?.name) token.name = row.name;
           } else {
             token.defaultCurrency = "THB";
-          }
-        }
-        if (trigger === "update" && session) {
-          const updateData = session as { name?: string; defaultCurrency?: string };
-          if (typeof updateData.name === "string") token.name = updateData.name;
-          if (typeof updateData.defaultCurrency === "string") {
-            token.defaultCurrency = updateData.defaultCurrency;
           }
         }
         return token;

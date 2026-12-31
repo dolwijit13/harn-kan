@@ -1,7 +1,7 @@
 import * as webpush from "web-push";
 import { and, eq, ne } from "drizzle-orm";
 import { getDb } from "@/db";
-import { groupMembers, pushSubscriptions } from "@/db/schema";
+import { groupMembers, pushSubscriptions, users } from "@/db/schema";
 
 export function isPushConfigured(): boolean {
   return Boolean(
@@ -24,17 +24,22 @@ function ensureVapid(): boolean {
   return true;
 }
 
+/** Sends a push to every group member except the actor. Its body is the actor's name and action. */
 export async function notifyGroupMembers(params: {
   groupId: string;
-  excludeUserId: string;
+  actorId: string;
   title: string;
-  body: string;
+  action: string;
   url?: string;
 }): Promise<void> {
   if (!ensureVapid()) return;
 
   try {
     const db = getDb();
+    const [actor] = await db
+      .select({ name: users.name })
+      .from(users)
+      .where(eq(users.id, params.actorId));
     const subs = await db
       .select({
         id: pushSubscriptions.id,
@@ -47,7 +52,7 @@ export async function notifyGroupMembers(params: {
       .where(
         and(
           eq(groupMembers.groupId, params.groupId),
-          ne(groupMembers.userId, params.excludeUserId)
+          ne(groupMembers.userId, params.actorId)
         )
       );
 
@@ -55,7 +60,7 @@ export async function notifyGroupMembers(params: {
 
     const payload = JSON.stringify({
       title: params.title,
-      body: params.body,
+      body: `${actor?.name ?? "Someone"} ${params.action}`,
       url: params.url ?? "/",
     });
 
