@@ -1,21 +1,6 @@
 import type { Metadata, Viewport } from "next";
-import { Plus_Jakarta_Sans, Noto_Sans_Thai } from "next/font/google";
 import { Providers } from "@/components/providers";
 import "./globals.css";
-
-const jakarta = Plus_Jakarta_Sans({
-  subsets: ["latin"],
-  variable: "--font-jakarta",
-  weight: ["400", "500", "600", "700"],
-  display: "swap",
-});
-
-const notoThai = Noto_Sans_Thai({
-  subsets: ["thai"],
-  variable: "--font-noto-thai",
-  weight: ["400", "500", "600", "700"],
-  display: "swap",
-});
 
 export const metadata: Metadata = {
   title: "Harn-Kan — หารกัน",
@@ -48,7 +33,7 @@ export default function RootLayout({
   children: React.ReactNode;
 }) {
   return (
-    <html lang="th" suppressHydrationWarning className={`${jakarta.variable} ${notoThai.variable}`}>
+    <html lang="th" suppressHydrationWarning>
       <body className="min-h-screen font-sans antialiased bg-canvas text-ink">
         <Providers>{children}</Providers>
       </body>
