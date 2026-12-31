@@ -6,6 +6,7 @@ import { useWorkspace } from "./workspace-provider";
 import { useLanguage } from "./language-provider";
 import { formatMoneyFromDecimal } from "@/lib/currencies";
 import { errorText } from "@/lib/i18n";
+import { sendRequest } from "@/lib/request";
 import { formatDisplayDate, getTodayDateString, transferLabel } from "@/lib/utils";
 import type { SettlementDTO } from "@/lib/types";
 
@@ -21,11 +22,10 @@ export function SettlementList({ settlements }: { settlements: SettlementDTO[] }
     setLoading(true);
     setError(null);
     try {
-      const res = await fetch(`/api/settlements/${undoing.id}`, { method: "DELETE" });
-      if (!res.ok) {
-        const body = (await res.json().catch(() => ({}))) as { error?: string };
-        throw new Error(body.error ?? t("ยกเลิกการโอนไม่สำเร็จ", "Couldn't undo the transfer"));
-      }
+      await sendRequest("DELETE", `/api/settlements/${undoing.id}`, {
+        th: "ยกเลิกการโอนไม่สำเร็จ",
+        en: "Couldn't undo the transfer",
+      });
       await invalidateWorkspace();
     } catch (err) {
       setError(errorText(err, language));

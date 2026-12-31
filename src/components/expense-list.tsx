@@ -12,6 +12,7 @@ import { useLanguage } from "./language-provider";
 import { formatMoneyFromCents, formatMoneyFromDecimal } from "@/lib/currencies";
 import { errorText } from "@/lib/i18n";
 import { decimalToCents } from "@/lib/money";
+import { sendRequest } from "@/lib/request";
 import { buildTimeline, type TimelineItem } from "@/lib/timeline";
 import {
   formatDateTime,
@@ -86,11 +87,10 @@ export function ExpenseList({
     setUndoLoading(true);
     setSettlementError(null);
     try {
-      const res = await fetch(`/api/settlements/${undoingSettlement.id}`, { method: "DELETE" });
-      if (!res.ok) {
-        const body = (await res.json().catch(() => ({}))) as { error?: string };
-        throw new Error(body.error ?? t("ยกเลิกการโอนไม่สำเร็จ", "Couldn't undo the transfer"));
-      }
+      await sendRequest("DELETE", `/api/settlements/${undoingSettlement.id}`, {
+        th: "ยกเลิกการโอนไม่สำเร็จ",
+        en: "Couldn't undo the transfer",
+      });
       await invalidateWorkspace();
     } catch (err) {
       setSettlementError(errorText(err, language));

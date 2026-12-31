@@ -17,7 +17,6 @@ import {
 import { useWorkspace } from "./workspace-provider";
 import { useLanguage } from "./language-provider";
 import { SUPPORTED_CURRENCIES, formatMoneyFromCents, getCurrencyInfo } from "@/lib/currencies";
-import { compressReceiptImage } from "@/lib/image-compress";
 import { guessCategory } from "@/lib/category-guess";
 import { errorText, type LocalizedText } from "@/lib/i18n";
 import {
@@ -27,6 +26,7 @@ import {
   convertToBaseCents,
   decimalToCents,
 } from "@/lib/money";
+import { sendRequest, uploadReceipt } from "@/lib/request";
 import { getTodayDateString, spaceLatin } from "@/lib/utils";
 import type { SplitType } from "@/db/schema";
 import type { ExpenseDTO, GroupDetailDTO, MeDTO } from "@/lib/types";
@@ -443,39 +443,23 @@ function ExpenseForm({
         itemizedData,
       };
 
-      const url = editingExpense ? `/api/expenses/${editingExpense.id}` : "/api/expenses";
-      const method = editingExpense ? "PATCH" : "POST";
-
-      const res = await fetch(url, {
-        method,
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload),
-      });
-
-      if (!res.ok) {
-        const body = (await res.json().catch(() => ({}))) as { error?: string };
-        throw new Error(body.error ?? t("บันทึกไม่สำเร็จ", "Couldn't save"));
-      }
-
-      const saved = (await res.json()) as { id: string };
+      const saved = await sendRequest<{ id: string }>(
+        editingExpense ? "PATCH" : "POST",
+        editingExpense ? `/api/expenses/${editingExpense.id}` : "/api/expenses",
+        { th: "บันทึกไม่สำเร็จ", en: "Couldn't save" },
+        payload
+      );
 
       if (receiptFile) {
-        const compressed = await compressReceiptImage(receiptFile);
-        const formData = new FormData();
-        formData.append("file", compressed);
-        const receiptRes = await fetch(`/api/expenses/${saved.id}/receipt`, {
-          method: "POST",
-          body: formData,
-        });
-        if (!receiptRes.ok) {
-          const rBody = (await receiptRes.json().catch(() => ({}))) as { error?: string };
+        await uploadReceipt(saved.id, receiptFile).catch((err) => {
+          const reason = errorText(err, language);
           throw new Error(
             t(
-              `บันทึกรายการแล้ว แต่แนบสลิปไม่สำเร็จ: ${rBody.error ?? "อัปโหลดไม่ได้"}`,
-              `Saved, but the receipt didn't upload: ${rBody.error ?? "the upload failed"}`
+              `บันทึกรายการแล้ว แต่แนบสลิปไม่สำเร็จ: ${reason}`,
+              `Saved, but the receipt didn't upload: ${reason}`
             )
           );
-        }
+        });
       }
 
       await invalidateWorkspace();

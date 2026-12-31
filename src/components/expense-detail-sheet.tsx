@@ -6,8 +6,8 @@ import { ModalShell } from "./modal-shell";
 import { useWorkspace } from "./workspace-provider";
 import { useLanguage } from "./language-provider";
 import { formatMoneyFromDecimal } from "@/lib/currencies";
-import { compressReceiptImage } from "@/lib/image-compress";
 import { errorText, type LocalizedText } from "@/lib/i18n";
+import { sendRequest, uploadReceipt } from "@/lib/request";
 import { formatDateTime, formatDisplayDate } from "@/lib/utils";
 import type { SplitType } from "@/db/schema";
 import type { CommentDTO, ExpenseDTO } from "@/lib/types";
@@ -111,15 +111,12 @@ export function ExpenseDetailSheet({
     setCommentSubmitting(true);
     setError(null);
     try {
-      const res = await fetch(`/api/expenses/${expense.id}/comments`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ body: commentBody.trim() }),
-      });
-      if (!res.ok) {
-        const body = (await res.json().catch(() => ({}))) as { error?: string };
-        throw new Error(body.error ?? t("ส่งคอมเมนต์ไม่สำเร็จ", "Couldn't send the comment"));
-      }
+      await sendRequest(
+        "POST",
+        `/api/expenses/${expense.id}/comments`,
+        { th: "ส่งคอมเมนต์ไม่สำเร็จ", en: "Couldn't send the comment" },
+        { body: commentBody.trim() }
+      );
       setCommentBody("");
       await queryClient.invalidateQueries({ queryKey: ["comments", expense.id] });
     } catch (err) {
@@ -134,18 +131,7 @@ export function ExpenseDetailSheet({
     setReceiptUploading(true);
     setError(null);
     try {
-      const compressed = await compressReceiptImage(file);
-      const formData = new FormData();
-      formData.append("file", compressed);
-
-      const res = await fetch(`/api/expenses/${expense.id}/receipt`, {
-        method: "POST",
-        body: formData,
-      });
-      if (!res.ok) {
-        const body = (await res.json().catch(() => ({}))) as { error?: string };
-        throw new Error(body.error ?? t("อัปโหลดสลิปไม่สำเร็จ", "Couldn't upload the receipt"));
-      }
+      await uploadReceipt(expense.id, file);
       setHasReceiptLocal(true);
       await invalidateWorkspace();
     } catch (err) {

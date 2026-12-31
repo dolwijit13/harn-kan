@@ -7,6 +7,7 @@ import { useLanguage } from "./language-provider";
 import { getCurrencyInfo } from "@/lib/currencies";
 import { errorText } from "@/lib/i18n";
 import { centsToDecimal, decimalToCents } from "@/lib/money";
+import { sendRequest } from "@/lib/request";
 import type { GroupDetailDTO, MeDTO } from "@/lib/types";
 
 export function SettleUpDialog() {
@@ -91,23 +92,18 @@ function SettleUpForm({ me, activeGroup }: { me: MeDTO; activeGroup: GroupDetail
 
     setSubmitting(true);
     try {
-      const res = await fetch("/api/settlements", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
+      await sendRequest(
+        "POST",
+        "/api/settlements",
+        { th: "บันทึกการโอนไม่สำเร็จ", en: "Couldn't record the transfer" },
+        {
           groupId: activeGroup.id,
           fromUserId,
           toUserId,
           amountBase: centsToDecimal(decimalToCents(amount)),
           note: note.trim() || null,
-        }),
-      });
-
-      if (!res.ok) {
-        const body = (await res.json().catch(() => ({}))) as { error?: string };
-        throw new Error(body.error ?? t("บันทึกการโอนไม่สำเร็จ", "Couldn't record the transfer"));
-      }
-
+        }
+      );
       await invalidateWorkspace();
       closeSettleSheet();
     } catch (err) {

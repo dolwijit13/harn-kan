@@ -8,6 +8,7 @@ import { SpaceSettingsDialog } from "@/components/space-settings-dialog";
 import { useLanguage } from "@/components/language-provider";
 import { SUPPORTED_CURRENCIES, formatMoneyFromCents } from "@/lib/currencies";
 import { errorText } from "@/lib/i18n";
+import { sendRequest } from "@/lib/request";
 import type { GroupSummaryDTO } from "@/lib/types";
 
 export default function GroupsPage() {
@@ -28,16 +29,12 @@ export default function GroupsPage() {
     setCreating(true);
     setError(null);
     try {
-      const res = await fetch("/api/groups", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name: name.trim(), type, defaultCurrency }),
-      });
-      if (!res.ok) {
-        const body = (await res.json().catch(() => ({}))) as { error?: string };
-        throw new Error(body.error ?? t("สร้างกลุ่มไม่สำเร็จ", "Couldn't create the group"));
-      }
-      const created = (await res.json()) as { id: string };
+      const created = await sendRequest<{ id: string }>(
+        "POST",
+        "/api/groups",
+        { th: "สร้างกลุ่มไม่สำเร็จ", en: "Couldn't create the group" },
+        { name: name.trim(), type, defaultCurrency }
+      );
       setName("");
       await invalidateWorkspace();
       setActiveGroupId(created.id);
