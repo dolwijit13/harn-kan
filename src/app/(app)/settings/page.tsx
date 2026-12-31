@@ -13,6 +13,11 @@ import { errorText, LocalizedError, type Language } from "@/lib/i18n";
 import { clearAllPersistedCaches } from "@/lib/query-cache";
 import { saveLanguage } from "./actions";
 
+const PUSH_PUBLIC_KEY = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY;
+
+/** Notification state of this browser. */
+type PushStatus = "checking" | "unsupported" | "on" | "off";
+
 function urlBase64ToUint8Array(base64String: string): Uint8Array<ArrayBuffer> {
   const padding = "=".repeat((4 - (base64String.length % 4)) % 4);
   const base64 = (base64String + padding).replace(/-/g, "+").replace(/_/g, "/");
@@ -50,13 +55,10 @@ export default function SettingsPage() {
   const [saved, setSaved] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const [pushSupported, setPushSupported] = useState(false);
-  const [pushConfigured, setPushConfigured] = useState<boolean | null>(null);
-  const [pushPublicKey, setPushPublicKey] = useState<string | null>(null);
-  const [pushSubscribed, setPushSubscribed] = useState(false);
+  const [pushStatus, setPushStatus] = useState<PushStatus>("checking");
   const [pushBusy, setPushBusy] = useState(false);
   const [languageFailed, setLanguageFailed] = useState(false);
-  const [pushNote, setPushNote] = useState<string | null>(null);
+  const [pushError, setPushError] = useState<string | null>(null);
 
   useEffect(() => setMounted(true), []);
 
@@ -67,24 +69,16 @@ export default function SettingsPage() {
   }, [me]);
 
   useEffect(() => {
-    if (typeof window === "undefined") return;
     const supported =
       "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
-    setPushSupported(supported);
-    if (!supported) return;
-
-    fetch("/api/push/public-key", { cache: "no-store" })
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data: { configured?: boolean; publicKey?: string | null } | null) => {
-        setPushConfigured(Boolean(data?.configured));
-        setPushPublicKey(data?.publicKey ?? null);
-      })
-      .catch(() => setPushConfigured(false));
-
+    if (!supported) {
+      setPushStatus("unsupported");
+      return;
+    }
     navigator.serviceWorker.ready
       .then((reg) => reg.pushManager.getSubscription())
-      .then((sub) => setPushSubscribed(Boolean(sub)))
-      .catch(() => setPushSubscribed(false));
+      .then((sub) => setPushStatus(sub ? "on" : "off"))
+      .catch(() => setPushStatus("off"));
   }, []);
 
   const handleSave = async (e: React.FormEvent) => {
@@ -124,9 +118,9 @@ export default function SettingsPage() {
   };
 
   const handleTogglePush = async () => {
-    if (!pushSupported || !pushPublicKey) return;
+    if (!PUSH_PUBLIC_KEY) return;
     setPushBusy(true);
-    setPushNote(null);
+    setPushError(null);
     try {
       const reg = await navigator.serviceWorker.ready;
       const existing = await reg.pushManager.getSubscription();
@@ -138,12 +132,11 @@ export default function SettingsPage() {
           body: JSON.stringify({ endpoint: existing.endpoint }),
         });
         await existing.unsubscribe();
-        setPushSubscribed(false);
-        setPushNote(t("ปิดแจ้งเตือนแล้ว", "Notifications are off"));
+        setPushStatus("off");
       } else {
         const permission = await Notification.requestPermission();
         if (permission !== "granted") {
-          setPushNote(
+          setPushError(
             t(
               "ยังไม่ได้อนุญาตแจ้งเตือน เปิดได้ในการตั้งค่าของเครื่อง",
               "Notifications aren't allowed. You can allow them in your device settings"
@@ -154,14 +147,13 @@ export default function SettingsPage() {
         await savePushSubscription(
           await reg.pushManager.subscribe({
             userVisibleOnly: true,
-            applicationServerKey: urlBase64ToUint8Array(pushPublicKey),
+            applicationServerKey: urlBase64ToUint8Array(PUSH_PUBLIC_KEY),
           })
         );
-        setPushSubscribed(true);
-        setPushNote(t("เปิดแจ้งเตือนบนเครื่องนี้แล้ว", "Notifications are on for this device"));
+        setPushStatus("on");
       }
     } catch (err) {
-      setPushNote(errorText(err, language));
+      setPushError(errorText(err, language));
     } finally {
       setPushBusy(false);
     }
@@ -169,10 +161,10 @@ export default function SettingsPage() {
 
   const handleLanguageChange = async (next: Language) => {
     setLanguageFailed(false);
-    setPushNote(null);
+    setPushError(null);
     try {
       await saveLanguage(next);
-      if (!pushSubscribed) return;
+      if (pushStatus !== "on") return;
       const reg = await navigator.serviceWorker.ready;
       const subscription = await reg.pushManager.getSubscription();
       if (subscription) await savePushSubscription(subscription);
@@ -251,13 +243,13 @@ export default function SettingsPage() {
             <div>
               <h2>{t("แจ้งเตือน", "Notifications")}</h2>
               <p className="text-[13px] leading-snug text-ink-muted" role="status">
-                {pushNote ??
-                  (!pushSupported
+                {pushError ??
+                  (pushStatus === "unsupported"
                     ? t(
                         "เบราว์เซอร์นี้ยังรับแจ้งเตือนไม่ได้ บน iPhone ให้เพิ่มแอปลงหน้าจอโฮมก่อน",
                         "This browser can't get notifications. On iPhone, add the app to the home screen first"
                       )
-                    : pushConfigured === false
+                    : !PUSH_PUBLIC_KEY
                       ? t("เซิร์ฟเวอร์ยังไม่ได้ตั้งค่าแจ้งเตือน", "The server has no notifications set up")
                       : t(
                           "แจ้งเมื่อมีคนเพิ่ม แก้ ลบรายการ หรือโอนเงิน",
@@ -265,18 +257,18 @@ export default function SettingsPage() {
                         ))}
               </p>
             </div>
-            {pushSupported && pushConfigured && (
+            {pushStatus !== "unsupported" && PUSH_PUBLIC_KEY && (
               <button
                 type="button"
                 onClick={() => void handleTogglePush()}
-                disabled={pushBusy}
-                className={`hk-btn shrink-0 ${pushSubscribed ? "hk-btn-plain" : "hk-btn-primary"}`}
+                disabled={pushBusy || pushStatus === "checking"}
+                className={`hk-btn w-32 shrink-0 ${pushStatus === "off" ? "hk-btn-primary" : "hk-btn-plain"}`}
               >
                 {pushBusy
                   ? t("รอสักครู่", "One moment")
-                  : pushSubscribed
+                  : pushStatus === "on"
                     ? t("ปิดแจ้งเตือน", "Turn off")
-                    : t("เปิดแจ้งเตือน", "Turn on")}
+                    : pushStatus === "off" && t("เปิดแจ้งเตือน", "Turn on")}
               </button>
             )}
           </div>
