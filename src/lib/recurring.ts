@@ -1,4 +1,4 @@
-import { and, eq, inArray, lte } from "drizzle-orm";
+import { and, eq, inArray, lte, sql } from "drizzle-orm";
 import { getDb } from "@/db";
 import {
   expenses,
@@ -17,21 +17,26 @@ import {
 } from "./money";
 import { getTodayDateString } from "./utils";
 
+export function getAnchorDay(dateStr: string): number {
+  return Number(dateStr.slice(8));
+}
+
 /**
- * Pure date advancement for recurring bills with month-end clamping (e.g. Jan 31 -> Feb 28).
+ * Returns the next run date of a recurring bill. Monthly and yearly bills run on the anchor day,
+ * or on the last day of a shorter month.
  */
 export function advanceRecurringDate(
   dateStr: string,
-  frequency: RecurringFrequency
+  frequency: RecurringFrequency,
+  anchorDay: number
 ): string {
   const [yStr, mStr, dStr] = dateStr.split("-");
   const year = Number(yStr);
   const monthIdx = Number(mStr) - 1;
-  const day = Number(dStr);
 
   if (frequency === "weekly" || frequency === "biweekly") {
     const delta = frequency === "weekly" ? 7 : 14;
-    const next = new Date(Date.UTC(year, monthIdx, day + delta));
+    const next = new Date(Date.UTC(year, monthIdx, Number(dStr) + delta));
     return next.toISOString().slice(0, 10);
   }
 
@@ -40,14 +45,14 @@ export function advanceRecurringDate(
     const targetYear = year + Math.floor(targetMonth / 12);
     const normalizedMonth = targetMonth % 12;
     const lastDay = new Date(Date.UTC(targetYear, normalizedMonth + 1, 0)).getUTCDate();
-    const clampedDay = Math.min(day, lastDay);
+    const clampedDay = Math.min(anchorDay, lastDay);
     return `${targetYear}-${String(normalizedMonth + 1).padStart(2, "0")}-${String(clampedDay).padStart(2, "0")}`;
   }
 
   // yearly
   const targetYear = year + 1;
   const lastDay = new Date(Date.UTC(targetYear, monthIdx + 1, 0)).getUTCDate();
-  const clampedDay = Math.min(day, lastDay);
+  const clampedDay = Math.min(anchorDay, lastDay);
   return `${targetYear}-${String(monthIdx + 1).padStart(2, "0")}-${String(clampedDay).padStart(2, "0")}`;
 }
 
@@ -109,46 +114,48 @@ export async function processDueRecurringExpenses(options?: {
         paidByUserId: rec.paidBy,
       });
 
-      const [inserted] = await db
-        .insert(expenses)
-        .values({
-          groupId: rec.groupId,
-          description: rec.description,
-          originalAmount: centsToDecimal(originalCents),
-          originalCurrency: rec.originalCurrency,
-          exchangeRate: exchangeRateStr,
-          baseAmount: centsToDecimal(baseCents),
-          baseCurrency,
-          paidBy: rec.paidBy,
-          splitType: rec.splitType,
-          categoryId: rec.categoryId,
-          expenseDate: rec.nextRunDate,
-          note: rec.note ? `${rec.note} (auto-recurring)` : "Auto-generated recurring bill",
-          createdBy: options?.actorId ?? rec.createdBy,
-        })
-        .returning({ id: expenses.id });
-
-      await db.insert(expenseSplits).values(
-        splits.map((s) => ({
-          expenseId: inserted.id,
-          userId: s.userId,
-          owedAmountBase: s.owedAmountBase,
-          shareValue: s.shareValue,
-        }))
-      );
-
-      const nextDate = advanceRecurringDate(rec.nextRunDate, rec.frequency);
-      await db
-        .update(recurringExpenses)
-        .set({ nextRunDate: nextDate, updatedAt: new Date() })
-        .where(eq(recurringExpenses.id, rec.id));
+      // One statement claims the run and saves its expense, so two runs can't both save it.
+      const nextDate = advanceRecurringDate(rec.nextRunDate, rec.frequency, rec.anchorDay);
+      const note = rec.note ? `${rec.note} (auto-recurring)` : "Auto-generated recurring bill";
+      const result = await db.execute<{ id: string }>(sql`
+        WITH claimed AS (
+          UPDATE ${recurringExpenses}
+          SET "next_run_date" = ${nextDate}, "updated_at" = now()
+          WHERE "id" = ${rec.id} AND "next_run_date" = ${rec.nextRunDate} AND "is_active"
+          RETURNING *
+        ), created AS (
+          INSERT INTO ${expenses} (
+            "group_id", "description", "original_amount", "original_currency", "exchange_rate",
+            "base_amount", "base_currency", "paid_by", "split_type", "category_id",
+            "expense_date", "note", "created_by"
+          )
+          SELECT
+            "group_id", "description", ${rec.originalAmount}::numeric, "original_currency",
+            ${exchangeRateStr}::numeric, ${centsToDecimal(baseCents)}::numeric, ${baseCurrency},
+            "paid_by", "split_type", "category_id", ${rec.nextRunDate}::date, ${note},
+            ${options?.actorId ?? rec.createdBy}::uuid
+          FROM claimed
+          RETURNING "id"
+        ), saved_splits AS (
+          INSERT INTO ${expenseSplits} ("expense_id", "user_id", "owed_amount_base", "share_value")
+          SELECT created."id", s."userId", s."owedAmountBase", s."shareValue"
+          FROM created, jsonb_to_recordset(${JSON.stringify(splits)}::jsonb)
+            AS s("userId" uuid, "owedAmountBase" numeric, "shareValue" numeric)
+        )
+        SELECT "id" FROM created
+      `);
+      const created = result.rows[0];
+      if (!created) {
+        skippedCount += 1;
+        continue;
+      }
 
       await logActivity({
         groupId: rec.groupId,
         actorId: options?.actorId ?? rec.createdBy,
         action: "recurring_ran",
         entityType: "expense",
-        entityId: inserted.id,
+        entityId: created.id,
         summary: `Auto-logged recurring bill "${rec.description}" (${centsToDecimal(baseCents)} ${baseCurrency})`,
       });
 

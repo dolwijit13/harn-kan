@@ -3,6 +3,7 @@ import { z } from "zod";
 import { getDb } from "@/db";
 import { recurringExpenses } from "@/db/schema";
 import { centsToDecimal, decimalToCents } from "@/lib/money";
+import { getAnchorDay } from "@/lib/recurring";
 import { updateRecurringSchema } from "@/lib/validators";
 import {
   enforceRateLimit,
@@ -30,7 +31,12 @@ export async function PATCH(
 
     const db = getDb();
     const [existing] = await db
-      .select({ id: recurringExpenses.id, groupId: recurringExpenses.groupId })
+      .select({
+        id: recurringExpenses.id,
+        groupId: recurringExpenses.groupId,
+        frequency: recurringExpenses.frequency,
+        nextRunDate: recurringExpenses.nextRunDate,
+      })
       .from(recurringExpenses)
       .where(eq(recurringExpenses.id, recurringId))
       .limit(1);
@@ -44,6 +50,7 @@ export async function PATCH(
     const updates: Partial<{
       isActive: boolean;
       nextRunDate: string;
+      anchorDay: number;
       frequency: "weekly" | "biweekly" | "monthly" | "yearly";
       description: string;
       originalAmount: string;
@@ -52,8 +59,16 @@ export async function PATCH(
     }> = { updatedAt: new Date() };
 
     if (parsed.isActive !== undefined) updates.isActive = parsed.isActive;
-    if (parsed.nextRunDate !== undefined) updates.nextRunDate = parsed.nextRunDate;
-    if (parsed.frequency !== undefined) updates.frequency = parsed.frequency;
+    if (parsed.nextRunDate !== undefined) {
+      updates.nextRunDate = parsed.nextRunDate;
+      updates.anchorDay = getAnchorDay(parsed.nextRunDate);
+    }
+    if (parsed.frequency !== undefined) {
+      updates.frequency = parsed.frequency;
+      if (parsed.frequency !== existing.frequency && parsed.nextRunDate === undefined) {
+        updates.anchorDay = getAnchorDay(existing.nextRunDate);
+      }
+    }
     if (parsed.description !== undefined) updates.description = parsed.description;
     if (parsed.originalAmount !== undefined) {
       updates.originalAmount = centsToDecimal(decimalToCents(parsed.originalAmount));
