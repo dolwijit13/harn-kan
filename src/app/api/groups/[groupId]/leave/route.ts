@@ -1,8 +1,9 @@
 import { and, asc, eq } from "drizzle-orm";
 import { z } from "zod";
 import { getDb } from "@/db";
-import { groupMembers } from "@/db/schema";
+import { groupMembers, recurringExpenses } from "@/db/schema";
 import { logActivity } from "@/lib/activity";
+import { getGroupDetailForUser } from "@/lib/workspace-queries";
 import {
   enforceRateLimit,
   handleApiError,
@@ -41,6 +42,25 @@ export async function POST(
 
     if (members.length <= 1) {
       throw new HttpError(400, "You are the only member — delete this space instead.");
+    }
+
+    const [{ myNetBalanceCents }, bills] = await Promise.all([
+      getGroupDetailForUser(user.id, groupId),
+      db
+        .select({
+          paidBy: recurringExpenses.paidBy,
+          participants: recurringExpenses.participants,
+        })
+        .from(recurringExpenses)
+        .where(eq(recurringExpenses.groupId, groupId)),
+    ]);
+    if (myNetBalanceCents !== 0) {
+      throw new HttpError(409, "Settle your balance before you leave this space.");
+    }
+    if (
+      bills.some((b) => b.paidBy === user.id || b.participants.some((p) => p.userId === user.id))
+    ) {
+      throw new HttpError(409, "Delete the recurring bills that include you before you leave.");
     }
 
     const remaining = members.filter((m) => m.userId !== user.id);

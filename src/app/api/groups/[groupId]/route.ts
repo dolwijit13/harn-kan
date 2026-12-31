@@ -1,7 +1,7 @@
-import { eq } from "drizzle-orm";
+import { and, eq, isNull } from "drizzle-orm";
 import { z } from "zod";
 import { getDb } from "@/db";
-import { groupMembers, groups } from "@/db/schema";
+import { expenses, groupMembers, groups, recurringExpenses, settlements } from "@/db/schema";
 import { logActivity } from "@/lib/activity";
 import { updateGroupSchema } from "@/lib/validators";
 import { getGroupDetailForUser } from "@/lib/workspace-queries";
@@ -58,6 +58,40 @@ export async function PATCH(
     const db = getDb();
     if (Object.keys(updates).length === 0) {
       throw new HttpError(400, "No fields to update");
+    }
+
+    if (updates.defaultCurrency !== undefined) {
+      const [[current], ...usedBy] = await Promise.all([
+        db
+          .select({ defaultCurrency: groups.defaultCurrency })
+          .from(groups)
+          .where(eq(groups.id, groupId)),
+        db
+          .select({ id: expenses.id })
+          .from(expenses)
+          .where(and(eq(expenses.groupId, groupId), isNull(expenses.deletedAt)))
+          .limit(1),
+        db
+          .select({ id: settlements.id })
+          .from(settlements)
+          .where(eq(settlements.groupId, groupId))
+          .limit(1),
+        db
+          .select({ id: recurringExpenses.id })
+          .from(recurringExpenses)
+          .where(eq(recurringExpenses.groupId, groupId))
+          .limit(1),
+      ]);
+      // Saved amounts have no currency conversion, so a new currency would only relabel them.
+      if (
+        current?.defaultCurrency !== updates.defaultCurrency &&
+        usedBy.some((rows) => rows.length > 0)
+      ) {
+        throw new HttpError(
+          409,
+          "The currency can't change once the space has expenses, settlements or recurring bills."
+        );
+      }
     }
 
     const [updated] = await db
