@@ -162,6 +162,16 @@ describe("money & multi-currency math", () => {
     expect(full.partner).toBe(0);
   });
 
+  it("computes the pairwise balance of the member who owes", () => {
+    const expenses = [
+      { paidBy: "partner", deletedAt: null, splits: [{ userId: "me", owedAmountBase: "500.00" }] },
+    ];
+    expect(calculatePairwiseBalances(expenses, [], "me").partner).toBe(-50000);
+
+    const settlement = { fromUserId: "me", toUserId: "partner", amountBase: "200.00" };
+    expect(calculatePairwiseBalances(expenses, [settlement], "me").partner).toBe(-30000);
+  });
+
   it("RQ_12: calculates itemized bill with Service Charge 10%, VAT 7%, and FX snapshot", () => {
     const res = calculateItemizedSplits({
       items: [
@@ -198,6 +208,12 @@ describe("money & multi-currency math", () => {
     expect(transfers).toEqual([
       { fromUserId: "bob", toUserId: "alice", amountCents: 30000, amountBase: "300.00" },
       { fromUserId: "carol", toUserId: "alice", amountCents: 20000, amountBase: "200.00" },
+    ]);
+
+    expect(simplifyDebts({ alice: 40000, bob: 10000, carol: -30000, dave: -20000 })).toEqual([
+      { fromUserId: "carol", toUserId: "alice", amountCents: 30000, amountBase: "300.00" },
+      { fromUserId: "dave", toUserId: "alice", amountCents: 10000, amountBase: "100.00" },
+      { fromUserId: "dave", toUserId: "bob", amountCents: 10000, amountBase: "100.00" },
     ]);
 
     const transfers4 = simplifyDebts({

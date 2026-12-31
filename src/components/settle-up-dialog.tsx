@@ -27,6 +27,16 @@ export function SettleUpDialog() {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  /** Selects who pays whom and fills in the suggested transfer between them, or nothing. */
+  const selectPair = (from: string, to: string) => {
+    const debt = activeGroup?.simplifiedDebts.find(
+      (d) => d.fromUserId === from && d.toUserId === to
+    );
+    setFromUserId(from);
+    setToUserId(to);
+    setAmount(debt?.amountBase ?? "");
+  };
+
   useEffect(() => {
     if (!settleSheetOpen || !activeGroup || !me) return;
     setError(null);
@@ -39,27 +49,16 @@ export function SettleUpDialog() {
       return;
     }
 
+    const [myLargestDebt] = activeGroup.simplifiedDebts
+      .filter((d) => d.fromUserId === me.id || d.toUserId === me.id)
+      .sort((a, b) => b.amountCents - a.amountCents);
     const other = members.find((m) => m.id !== me.id);
-    if (!other) {
-      setFromUserId(me.id);
-      setToUserId(me.id);
-      setAmount("");
-      return;
+    if (myLargestDebt) {
+      selectPair(myLargestDebt.fromUserId, myLargestDebt.toUserId);
+    } else if (other) {
+      selectPair(me.id, other.id);
     }
-
-    if (other.pairwiseBalanceCents > 0) {
-      setFromUserId(other.id);
-      setToUserId(me.id);
-      setAmount(centsToDecimal(other.pairwiseBalanceCents));
-    } else if (other.pairwiseBalanceCents < 0) {
-      setFromUserId(me.id);
-      setToUserId(other.id);
-      setAmount(centsToDecimal(Math.abs(other.pairwiseBalanceCents)));
-    } else {
-      setFromUserId(me.id);
-      setToUserId(other.id);
-      setAmount("");
-    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [settleSheetOpen, settlePrefill, activeGroup, me, members]);
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -117,7 +116,7 @@ export function SettleUpDialog() {
               <label className="mb-1.5 block text-xs font-medium text-ink-muted">Paid by</label>
               <select
                 value={fromUserId}
-                onChange={(e) => setFromUserId(e.target.value)}
+                onChange={(e) => selectPair(e.target.value, toUserId)}
                 className="w-full rounded-xl border border-line bg-surface px-3 py-2 text-sm text-ink focus:border-brand focus:outline-none"
               >
                 {members.map((m) => (
@@ -131,7 +130,7 @@ export function SettleUpDialog() {
               <label className="mb-1.5 block text-xs font-medium text-ink-muted">Paid to</label>
               <select
                 value={toUserId}
-                onChange={(e) => setToUserId(e.target.value)}
+                onChange={(e) => selectPair(fromUserId, e.target.value)}
                 className="w-full rounded-xl border border-line bg-surface px-3 py-2 text-sm text-ink focus:border-brand focus:outline-none"
               >
                 {members.map((m) => (
