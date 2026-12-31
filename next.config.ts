@@ -1,5 +1,16 @@
 import type { NextConfig } from "next";
 
+const isDev = process.env.NODE_ENV !== "production";
+
+// Next.js dev mode relies on Webpack eval-source-map and HMR WebSockets; restrict
+// 'unsafe-eval' and ws://localhost strictly to development while keeping prod CSP tight.
+const scriptSrc = isDev
+  ? "script-src 'self' 'unsafe-inline' 'unsafe-eval'"
+  : "script-src 'self' 'unsafe-inline'";
+const connectSrc = isDev
+  ? "connect-src 'self' ws://localhost:3000 ws://127.0.0.1:3000"
+  : "connect-src 'self'";
+
 const securityHeaders = [
   {
     key: "X-Frame-Options",
@@ -21,11 +32,11 @@ const securityHeaders = [
     key: "Content-Security-Policy",
     value: [
       "default-src 'self'",
-      "script-src 'self' 'unsafe-inline'",
+      scriptSrc,
       "style-src 'self' 'unsafe-inline'",
       "img-src 'self' data: https://lh3.googleusercontent.com",
       "font-src 'self' data:",
-      "connect-src 'self'",
+      connectSrc,
       "frame-ancestors 'none'",
       "object-src 'none'",
       "base-uri 'self'",

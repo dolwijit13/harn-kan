@@ -19,8 +19,10 @@ export default function HomePage() {
     activeGroup,
     loadingGroups,
     loadingGroupDetail,
+    errorMessage,
     openAddExpense,
     openSettleUp,
+    invalidateWorkspace,
   } = useWorkspace();
   const [copied, setCopied] = useState(false);
 
@@ -77,6 +79,21 @@ export default function HomePage() {
   }
 
   if (!activeGroup) {
+    if (errorMessage) {
+      return (
+        <div className="rounded-2xl border border-line bg-surface p-6 text-center space-y-3">
+          <p className="text-sm font-semibold text-ink">Unable to load your space</p>
+          <p className="text-xs text-owe">{errorMessage}</p>
+          <button
+            type="button"
+            onClick={() => void invalidateWorkspace()}
+            className="rounded-xl bg-brand px-4 py-2 text-xs font-semibold text-white hover:bg-brand-hover transition-colors"
+          >
+            Retry
+          </button>
+        </div>
+      );
+    }
     return null;
   }
 
