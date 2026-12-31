@@ -41,7 +41,7 @@ export async function PATCH(
       .where(and(eq(expenses.id, expenseId), isNull(expenses.deletedAt)))
       .limit(1);
 
-    if (!existing) throw new HttpError(404, "ไม่พบรายการนี้");
+    if (!existing) throw new HttpError(404, "ไม่พบรายการนี้", "This expense doesn't exist");
     await requireGroupMember(user.id, existing.groupId);
 
     const body = await request.json();
@@ -59,20 +59,29 @@ export async function PATCH(
       insertSplits(expenseId, splits),
     ]);
 
+    const amount = formatMoneyFromDecimal(values.baseAmount, values.baseCurrency);
+    const summary = {
+      th: `แก้ไข "${parsed.description}" (${amount})`,
+      en: `edited "${parsed.description}" (${amount})`,
+    };
+
     void logActivity({
       groupId: existing.groupId,
       actorId: user.id,
       action: "expense_updated",
       entityType: "expense",
       entityId: expenseId,
-      summary: `แก้ไข "${parsed.description}" (${formatMoneyFromDecimal(values.baseAmount, values.baseCurrency)})`,
+      summary,
     });
 
     void notifyGroupMembers({
       groupId: existing.groupId,
       actorId: user.id,
-      title: `${groupName} · แก้ไขรายการ`,
-      action: `แก้ไข "${parsed.description}" (${formatMoneyFromDecimal(values.baseAmount, values.baseCurrency)})`,
+      title: {
+        th: `${groupName} · แก้ไขรายการ`,
+        en: `${groupName} · Expense edited`,
+      },
+      action: summary,
       url: "/expenses",
     });
 
@@ -114,7 +123,7 @@ export async function DELETE(
       .where(and(eq(expenses.id, expenseId), isNull(expenses.deletedAt)))
       .limit(1);
 
-    if (!existing) throw new HttpError(404, "ไม่พบรายการนี้");
+    if (!existing) throw new HttpError(404, "ไม่พบรายการนี้", "This expense doesn't exist");
     await requireGroupMember(user.id, existing.groupId);
 
     await db
@@ -128,14 +137,20 @@ export async function DELETE(
       action: "expense_deleted",
       entityType: "expense",
       entityId: expenseId,
-      summary: `ลบ "${existing.description}"`,
+      summary: { th: `ลบ "${existing.description}"`, en: `deleted "${existing.description}"` },
     });
 
     void notifyGroupMembers({
       groupId: existing.groupId,
       actorId: user.id,
-      title: `${existing.groupName} · ลบรายการ`,
-      action: `ลบ "${existing.description}" (${formatMoneyFromDecimal(existing.baseAmount, existing.baseCurrency)})`,
+      title: {
+        th: `${existing.groupName} · ลบรายการ`,
+        en: `${existing.groupName} · Expense deleted`,
+      },
+      action: {
+        th: `ลบ "${existing.description}" (${formatMoneyFromDecimal(existing.baseAmount, existing.baseCurrency)})`,
+        en: `deleted "${existing.description}" (${formatMoneyFromDecimal(existing.baseAmount, existing.baseCurrency)})`,
+      },
       url: "/expenses",
     });
 

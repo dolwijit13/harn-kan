@@ -35,7 +35,7 @@ export async function GET(
       .where(and(eq(expenses.id, expenseId), isNull(expenses.deletedAt)))
       .limit(1);
 
-    if (!exp) throw new HttpError(404, "ไม่พบรายการนี้");
+    if (!exp) throw new HttpError(404, "ไม่พบรายการนี้", "This expense doesn't exist");
     await requireGroupMember(user.id, exp.groupId);
 
     const [receipt] = await db
@@ -48,7 +48,7 @@ export async function GET(
       .where(eq(expenseReceipts.expenseId, expenseId))
       .limit(1);
 
-    if (!receipt) throw new HttpError(404, "รายการนี้ไม่มีสลิป");
+    if (!receipt) throw new HttpError(404, "รายการนี้ไม่มีสลิป", "This expense has no receipt");
 
     const bytes = Buffer.from(receipt.dataBase64, "base64");
     return new NextResponse(bytes, {
@@ -88,25 +88,20 @@ export async function POST(
       .where(and(eq(expenses.id, expenseId), isNull(expenses.deletedAt)))
       .limit(1);
 
-    if (!exp) throw new HttpError(404, "ไม่พบรายการนี้");
+    if (!exp) throw new HttpError(404, "ไม่พบรายการนี้", "This expense doesn't exist");
     await requireGroupMember(user.id, exp.groupId);
 
     const formData = await request.formData();
     const file = formData.get("file");
     if (!(file instanceof File)) {
-      throw new HttpError(400, "กรุณาเลือกรูปสลิป");
+      throw new HttpError(400, "กรุณาเลือกรูปสลิป", "Pick a photo of the receipt");
     }
 
     const arrayBuf = await file.arrayBuffer();
-    let validated;
-    try {
-      validated = validateReceiptUpload({
-        buffer: Buffer.from(arrayBuf),
-        originalName: file.name,
-      });
-    } catch (e) {
-      throw new HttpError(400, e instanceof Error ? e.message : "ใช้รูปนี้ไม่ได้");
-    }
+    const validated = validateReceiptUpload({
+      buffer: Buffer.from(arrayBuf),
+      originalName: file.name,
+    });
 
     await db.delete(expenseReceipts).where(eq(expenseReceipts.expenseId, expenseId));
     await db.insert(expenseReceipts).values({
@@ -130,7 +125,10 @@ export async function POST(
       action: "receipt_uploaded",
       entityType: "expense",
       entityId: expenseId,
-      summary: `แนบสลิปใน "${exp.description}"`,
+      summary: {
+        th: `แนบสลิปใน "${exp.description}"`,
+        en: `added a receipt to "${exp.description}"`,
+      },
     });
 
     return jsonNoStore(
@@ -166,7 +164,7 @@ export async function DELETE(
       .where(and(eq(expenses.id, expenseId), isNull(expenses.deletedAt)))
       .limit(1);
 
-    if (!exp) throw new HttpError(404, "ไม่พบรายการนี้");
+    if (!exp) throw new HttpError(404, "ไม่พบรายการนี้", "This expense doesn't exist");
     await requireGroupMember(user.id, exp.groupId);
 
     await db.delete(expenseReceipts).where(eq(expenseReceipts.expenseId, expenseId));

@@ -15,12 +15,10 @@ import {
   type PairOption,
 } from "./expense-split-views";
 import { useWorkspace } from "./workspace-provider";
-import {
-  SUPPORTED_CURRENCIES,
-  formatMoneyFromCents,
-  getCurrencyInfo,
-} from "@/lib/currencies";
+import { useLanguage } from "./language-provider";
+import { SUPPORTED_CURRENCIES, formatMoneyFromCents, getCurrencyInfo } from "@/lib/currencies";
 import { compressReceiptImage } from "@/lib/image-compress";
+import { errorText, type LocalizedText } from "@/lib/i18n";
 import {
   calculateItemizedSplits,
   calculateSplits,
@@ -34,27 +32,30 @@ import type { ExpenseDTO, GroupDetailDTO, MeDTO } from "@/lib/types";
 
 type SheetView = "main" | "category" | "pair" | "payer" | "split";
 
-const VIEW_TITLES: Record<Exclude<SheetView, "main">, string> = {
-  category: "หมวดหมู่",
-  pair: "ใครจ่าย หารยังไง",
-  payer: "ใครจ่าย",
-  split: "หารยังไง",
+const VIEW_TITLES: Record<Exclude<SheetView, "main">, LocalizedText> = {
+  category: { th: "หมวดหมู่", en: "Category" },
+  pair: { th: "ใครจ่าย หารยังไง", en: "Who paid and how to split" },
+  payer: { th: "ใครจ่าย", en: "Who paid" },
+  split: { th: "หารยังไง", en: "How to split" },
 };
 
 const PILL_CLASS =
   "inline-flex h-11 items-center gap-1 rounded-xl bg-brand-soft px-3.5 text-base font-semibold text-brand";
 
 export function ExpenseSheet() {
+  const { language, t } = useLanguage();
   const { me, activeGroup, expenseSheetOpen, editingExpense, closeExpenseSheet } = useWorkspace();
   const [view, setView] = useState<SheetView>("main");
-  const mainTitle = editingExpense ? "แก้ไขรายการ" : "เพิ่มรายการ";
+  const mainTitle = editingExpense
+    ? t("แก้ไขรายการ", "Edit expense")
+    : t("เพิ่มรายการ", "Add expense");
 
   return (
     <ModalShell
       open={expenseSheetOpen}
       onClose={closeExpenseSheet}
       onBack={view === "main" ? undefined : () => setView("main")}
-      title={view === "main" ? mainTitle : VIEW_TITLES[view]}
+      title={view === "main" ? mainTitle : VIEW_TITLES[view][language]}
       wide
     >
       <div className="flex min-h-[27rem] flex-col">
@@ -101,6 +102,7 @@ function ExpenseForm({
   view: SheetView;
   onViewChange: (view: SheetView) => void;
 }) {
+  const { language, t } = useLanguage();
   const { closeExpenseSheet, invalidateWorkspace } = useWorkspace();
   const { categories, defaultCurrency: baseCurrency } = activeGroup;
   const members = useMemo(
@@ -115,7 +117,9 @@ function ExpenseForm({
     editingExpense?.originalCurrency ?? (me.defaultCurrency || baseCurrency)
   );
   const [exchangeRate, setExchangeRate] = useState("");
-  const [fxSource, setFxSource] = useState<"identity" | "cache" | "frankfurter" | "manual">("identity");
+  const [fxSource, setFxSource] = useState<"identity" | "cache" | "frankfurter" | "manual">(
+    "identity"
+  );
   const [fxLoading, setFxLoading] = useState(false);
   const fxLookup = useRef(0);
   const [paidBy, setPaidBy] = useState(editingExpense?.paidBy ?? me.id);
@@ -170,7 +174,7 @@ function ExpenseForm({
     try {
       const params = new URLSearchParams({ from, to, date });
       const res = await fetch(`/api/fx?${params.toString()}`, { cache: "no-store" });
-      if (!res.ok) throw new Error(`ดึงเรตไม่สำเร็จ (${res.status})`);
+      if (!res.ok) throw new Error(`Rate request failed (${res.status})`);
       const data = (await res.json()) as { rate: string; source: "cache" | "frankfurter" };
       if (lookup === fxLookup.current) applyRate(data.rate, data.source);
     } catch {
@@ -197,9 +201,9 @@ function ExpenseForm({
   const hasRate = Number(exchangeRate) > 0;
 
   const nameOf = (userId: string) => {
-    if (userId === me.id) return "คุณ";
+    if (userId === me.id) return t("คุณ", "You");
     const found = members.find((m) => m.id === userId);
-    return found?.name?.split(" ")[0] ?? found?.email ?? "สมาชิก";
+    return found?.name?.split(" ")[0] ?? found?.email ?? t("สมาชิก", "Member");
   };
 
   const participants = useMemo(
@@ -224,9 +228,13 @@ function ExpenseForm({
     try {
       if (splitType === "itemized") {
         const validItems = itemRows.filter((it) => Number(it.amount) > 0);
-        if (validItems.length === 0) return { ...empty, error: "ใส่ราคารายการเพื่อดูยอดหาร" };
+        if (validItems.length === 0)
+          return {
+            ...empty,
+            error: t("ใส่ราคารายการเพื่อดูยอดหาร", "Enter item prices to see the split"),
+          };
         const res = calculateItemizedSplits({
-          items: validItems.map((it) => ({ ...it, name: it.name.trim() || "รายการ" })),
+          items: validItems.map((it) => ({ ...it, name: it.name.trim() || t("รายการ", "Item") })),
           serviceChargePct: serviceChargePct || "0",
           vatPct: vatPct || "0",
           exchangeRate: hasRate ? exchangeRate : "1",
@@ -250,10 +258,15 @@ function ExpenseForm({
         const leftCents =
           baseCents - participants.reduce((sum, p) => sum + decimalToCents(p.value ?? "0"), 0);
         const left = formatMoneyFromCents(Math.abs(leftCents), baseCurrency);
-        if (leftCents !== 0) splitError = leftCents > 0 ? `เหลืออีก ${left}` : `เกินมา ${left}`;
+        if (leftCents !== 0)
+          splitError =
+            leftCents > 0
+              ? t(`เหลืออีก ${left}`, `${left} left`)
+              : t(`เกินมา ${left}`, `${left} too much`);
       } else if (splitType === "percentage") {
         const total = Number(participants.reduce((sum, p) => sum + Number(p.value), 0).toFixed(4));
-        if (total !== 100) splitError = `รวม ${total}% ต้องครบ 100%`;
+        if (total !== 100)
+          splitError = t(`รวม ${total}% ต้องครบ 100%`, `The total is ${total}%. It must be 100%`);
       }
       if (splitError) return { baseCents, origTotalCents, splits: null, error: splitError };
 
@@ -269,7 +282,7 @@ function ExpenseForm({
         error: null,
       };
     } catch (e) {
-      return { ...empty, error: e instanceof Error ? e.message : "ยอดหารไม่ถูกต้อง" };
+      return { ...empty, error: errorText(e, language) };
     }
   }, [
     splitType,
@@ -282,6 +295,8 @@ function ExpenseForm({
     baseCurrency,
     participants,
     paidBy,
+    language,
+    t,
   ]);
 
   const splitsEqually = splitType === "equal" || splitType === "full_owed";
@@ -297,19 +312,24 @@ function ExpenseForm({
   const splitLabel = (() => {
     switch (splitType) {
       case "exact":
-        return "ระบุยอด";
+        return t("ระบุยอด", "Amounts");
       case "percentage":
-        return "หารเป็น %";
+        return t("หารเป็น %", "Split by %");
       case "shares":
-        return "หารตามสัดส่วน";
+        return t("หารตามสัดส่วน", "Split by shares");
       case "itemized":
-        return "แยกรายการ";
+        return t("แยกรายการ", "Items");
       case "equal":
       case "full_owed":
-        if (participants.length === members.length) return "หารเท่ากัน";
+        if (participants.length === members.length) return t("หารเท่ากัน", "Split equally");
         return participants.length === 1
-          ? spaceLatin(`${nameOf(participants[0].userId)}ออกทั้งหมด`)
-          : `หาร ${participants.length} คน`;
+          ? spaceLatin(
+              t(
+                `${nameOf(participants[0].userId)}ออกทั้งหมด`,
+                `${nameOf(participants[0].userId)} only`
+              )
+            )
+          : t(`หาร ${participants.length} คน`, `Split ${participants.length} ways`);
     }
   })();
 
@@ -317,10 +337,15 @@ function ExpenseForm({
     if (!splitsEqually || !preview.splits) return null;
     const [first] = preview.splits;
     const amount = formatMoneyFromCents(first.owedCents, baseCurrency);
-    if (preview.splits.length > 1) return `คนละ ${amount}`;
+    if (preview.splits.length > 1) return t(`คนละ ${amount}`, `${amount} each`);
     return first.userId === paidBy
-      ? "ไม่มีใครค้าง"
-      : spaceLatin(`${nameOf(first.userId)}ค้าง${nameOf(paidBy)} ${amount}`);
+      ? t("ไม่มีใครค้าง", "Nobody owes anything")
+      : spaceLatin(
+          t(
+            `${nameOf(first.userId)}ค้าง${nameOf(paidBy)} ${amount}`,
+            `${nameOf(first.userId)} → ${nameOf(paidBy)} ${amount}`
+          )
+        );
   })();
 
   const changeSplitType = (next: SplitType) => {
@@ -352,17 +377,14 @@ function ExpenseForm({
     setError(null);
 
     if (!description.trim()) {
-      setError("กรุณาใส่ชื่อรายการ");
+      setError(t("กรุณาใส่ชื่อรายการ", "Enter what the expense is for"));
       return;
     }
 
     const effectiveCategoryId =
-      categoryId ||
-      categories.find((c) => c.slug === "other")?.id ||
-      categories[0]?.id ||
-      "";
+      categoryId || categories.find((c) => c.slug === "other")?.id || categories[0]?.id || "";
     if (!effectiveCategoryId) {
-      setError("ไม่พบหมวดหมู่ กรุณาลองใหม่อีกครั้ง");
+      setError(t("ไม่พบหมวดหมู่ กรุณาลองใหม่อีกครั้ง", "No category found. Try again"));
       return;
     }
 
@@ -370,11 +392,15 @@ function ExpenseForm({
     const finalDate = editingExpense ? expenseDate : getTodayDateString();
 
     if (splitType !== "itemized" && !(Number(originalAmount) > 0)) {
-      setError("กรุณาใส่จำนวนเงิน");
+      setError(t("กรุณาใส่จำนวนเงิน", "Enter an amount"));
       return;
     }
     if (!hasRate) {
-      setError(fxLoading ? "กำลังดึงเรต รอสักครู่" : "กรุณาใส่เรต");
+      setError(
+        fxLoading
+          ? t("กำลังดึงเรต รอสักครู่", "Getting the rate. One moment")
+          : t("กรุณาใส่เรต", "Enter a rate")
+      );
       return;
     }
     if (!preview.splits) {
@@ -388,7 +414,7 @@ function ExpenseForm({
             items: itemRows
               .filter((r) => Number(r.amount) > 0)
               .map((r) => ({
-                name: r.name.trim() || "รายการ",
+                name: r.name.trim() || t("รายการ", "Item"),
                 amount: centsToDecimal(decimalToCents(r.amount)),
                 assignedUserIds: r.assignedUserIds,
               })),
@@ -427,7 +453,7 @@ function ExpenseForm({
 
       if (!res.ok) {
         const body = (await res.json().catch(() => ({}))) as { error?: string };
-        throw new Error(body.error ?? "บันทึกไม่สำเร็จ");
+        throw new Error(body.error ?? t("บันทึกไม่สำเร็จ", "Couldn't save"));
       }
 
       const saved = (await res.json()) as { id: string };
@@ -442,14 +468,19 @@ function ExpenseForm({
         });
         if (!receiptRes.ok) {
           const rBody = (await receiptRes.json().catch(() => ({}))) as { error?: string };
-          throw new Error(`บันทึกรายการแล้ว แต่แนบสลิปไม่สำเร็จ: ${rBody.error ?? "อัปโหลดไม่ได้"}`);
+          throw new Error(
+            t(
+              `บันทึกรายการแล้ว แต่แนบสลิปไม่สำเร็จ: ${rBody.error ?? "อัปโหลดไม่ได้"}`,
+              `Saved, but the receipt didn't upload: ${rBody.error ?? "the upload failed"}`
+            )
+          );
         }
       }
 
       await invalidateWorkspace();
       closeExpenseSheet();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "บันทึกไม่สำเร็จ");
+      setError(errorText(err, language));
     } finally {
       setSubmitting(false);
     }
@@ -487,7 +518,7 @@ function ExpenseForm({
             >
               <CategoryIcon name={cat.icon} className="h-5 w-5" />
             </span>
-            {cat.nameTh}
+            {t(cat.nameTh, cat.name)}
           </button>
         ))}
       </div>
@@ -542,7 +573,10 @@ function ExpenseForm({
         status={
           preview.error ??
           (splitType === "itemized"
-            ? `รวม ${formatMoneyFromCents(preview.origTotalCents, originalCurrency)}`
+            ? t(
+                `รวม ${formatMoneyFromCents(preview.origTotalCents, originalCurrency)}`,
+                `Total ${formatMoneyFromCents(preview.origTotalCents, originalCurrency)}`
+              )
             : summary)
         }
         statusIsError={preview.error !== null}
@@ -576,13 +610,16 @@ function ExpenseForm({
             onClick={() => onViewChange("category")}
             className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl text-white"
             style={{ backgroundColor: selectedCategory?.color }}
-            aria-label={`หมวดหมู่: ${selectedCategory?.nameTh}`}
+            aria-label={t(
+              `หมวดหมู่: ${selectedCategory?.nameTh}`,
+              `Category: ${selectedCategory?.name}`
+            )}
           >
             <CategoryIcon name={selectedCategory?.icon ?? "Receipt"} className="h-6 w-6" />
           </button>
           <input
             type="text"
-            placeholder="ค่าอะไร? เช่น ข้าวเย็น, กาแฟ"
+            placeholder={t("ค่าอะไร? เช่น ข้าวเย็น, กาแฟ", "What for? Dinner, coffee...")}
             value={description}
             onChange={(e) => setDescription(e.target.value)}
             maxLength={120}
@@ -598,7 +635,7 @@ function ExpenseForm({
               value={originalCurrency}
               onChange={(e) => setOriginalCurrency(e.target.value)}
               className="absolute inset-0 cursor-pointer opacity-0"
-              aria-label="สกุลเงิน"
+              aria-label={t("สกุลเงิน", "Currency")}
             >
               {SUPPORTED_CURRENCIES.map((c) => (
                 <option key={c.code} value={c.code}>
@@ -620,7 +657,7 @@ function ExpenseForm({
               placeholder="0"
               value={originalAmount}
               onChange={(e) => setOriginalAmount(e.target.value)}
-              aria-label="จำนวนเงิน"
+              aria-label={t("จำนวนเงิน", "Amount")}
               className="h-12 min-w-0 flex-1 rounded-none border-b-2 border-line bg-transparent text-3xl font-bold tabular-nums text-ink placeholder:text-ink-muted placeholder:opacity-70 focus:border-brand focus:outline-none"
             />
           )}
@@ -638,7 +675,7 @@ function ExpenseForm({
                 value={exchangeRate}
                 onChange={(e) => applyRate(e.target.value, "manual")}
                 className="h-9 w-24 rounded-lg border border-line bg-surface px-2 tabular-nums text-ink focus:border-brand focus:outline-none"
-                aria-label="เรต"
+                aria-label={t("เรต", "Rate")}
               />
               {baseCurrency}
               <button
@@ -646,7 +683,7 @@ function ExpenseForm({
                 onClick={() => void fetchFxRate(originalCurrency, baseCurrency, expenseDate)}
                 disabled={fxLoading}
                 className="p-1.5 text-brand"
-                aria-label="ดึงเรตใหม่"
+                aria-label={t("ดึงเรตใหม่", "Get the rate again")}
               >
                 <RefreshCw className={`h-4 w-4 ${fxLoading ? "animate-spin" : ""}`} />
               </button>
@@ -654,9 +691,13 @@ function ExpenseForm({
             <p
               className={`mt-1 min-h-5 font-semibold tabular-nums ${hasRate || fxLoading ? "text-ink" : "text-owe"}`}
             >
-              {!hasRate && (fxLoading ? "กำลังดึงเรต..." : "ไม่มีเรต ใส่เองได้เลย")}
-              {preview.baseCents > 0 && `≈ ${formatMoneyFromCents(preview.baseCents, baseCurrency)}`}
-              {hasRate && fxSource === "manual" && " (แก้เอง)"}
+              {!hasRate &&
+                (fxLoading
+                  ? t("กำลังดึงเรต...", "Getting the rate...")
+                  : t("ไม่มีเรต ใส่เองได้เลย", "No rate found. Type it in"))}
+              {preview.baseCents > 0 &&
+                `≈ ${formatMoneyFromCents(preview.baseCents, baseCurrency)}`}
+              {hasRate && fxSource === "manual" && t(" (แก้เอง)", " (edited)")}
             </p>
           </div>
         )}
@@ -666,12 +707,12 @@ function ExpenseForm({
         <div className="flex flex-wrap items-center justify-center gap-1.5 text-base text-ink">
           {selectedPair ? (
             <button type="button" onClick={() => onViewChange("pair")} className={PILL_CLASS}>
-              {getPairLabel(selectedPair, nameOf)}
+              {getPairLabel(selectedPair, nameOf, t)}
               <ChevronDown className="h-4 w-4" />
             </button>
           ) : (
             <>
-              จ่ายโดย
+              {t("จ่ายโดย", "Paid by")}
               <button type="button" onClick={() => onViewChange("payer")} className={PILL_CLASS}>
                 {nameOf(paidBy)}
                 <ChevronDown className="h-4 w-4" />
@@ -697,13 +738,13 @@ function ExpenseForm({
             value={expenseDate}
             onChange={(e) => setExpenseDate(e.target.value)}
             className="h-11 w-full rounded-xl border border-line bg-surface px-3 text-base text-ink focus:border-brand focus:outline-none"
-            aria-label="วันที่"
+            aria-label={t("วันที่", "Date")}
           />
         )}
         {showNoteInput && (
           <input
             type="text"
-            placeholder="โน้ตสั้นๆ (เช่น จ่ายผ่าน YouTrip)"
+            placeholder={t("โน้ตสั้นๆ (เช่น จ่ายผ่าน YouTrip)", "Short note (paid with YouTrip)")}
             value={note}
             onChange={(e) => setNote(e.target.value)}
             maxLength={500}
@@ -715,7 +756,9 @@ function ExpenseForm({
             className={`flex h-9 cursor-pointer items-center gap-1.5 ${receiptFile ? "text-brand" : "text-ink-muted hover:text-ink"}`}
           >
             <ImagePlus className="h-5 w-5" />
-            <span className="max-w-[130px] truncate">{receiptFile?.name ?? "แนบสลิป"}</span>
+            <span className="max-w-[130px] truncate">
+              {receiptFile?.name ?? t("แนบสลิป", "Add receipt")}
+            </span>
             <input
               type="file"
               accept="image/jpeg,image/png,image/webp"
@@ -729,7 +772,7 @@ function ExpenseForm({
             className={`flex h-9 items-center gap-1.5 ${note.trim() || showNoteInput ? "text-brand" : "text-ink-muted hover:text-ink"}`}
           >
             <FileText className="h-5 w-5" />
-            โน้ต
+            {t("โน้ต", "Note")}
           </button>
         </div>
         {error && (
@@ -737,12 +780,8 @@ function ExpenseForm({
             {error}
           </p>
         )}
-        <button
-          type="submit"
-          disabled={submitting}
-          className="hk-btn hk-btn-primary w-full"
-        >
-          {submitting ? "กำลังบันทึก..." : "บันทึก"}
+        <button type="submit" disabled={submitting} className="hk-btn hk-btn-primary w-full">
+          {submitting ? t("กำลังบันทึก...", "Saving...") : t("บันทึก", "Save")}
         </button>
       </div>
     </form>

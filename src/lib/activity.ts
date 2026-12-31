@@ -1,5 +1,6 @@
 import { getDb } from "@/db";
 import { activityLogs } from "@/db/schema";
+import type { LocalizedText } from "./i18n";
 
 export type ActivityAction =
   | "expense_created"
@@ -21,8 +22,8 @@ export async function logActivity(params: {
   action: ActivityAction;
   entityType: "expense" | "settlement" | "group" | "recurring";
   entityId: string;
-  summary: string;
-  metadata?: Record<string, unknown> | null;
+  /** What the actor did, without their name. */
+  summary: LocalizedText;
 }): Promise<void> {
   try {
     const db = getDb();
@@ -32,8 +33,8 @@ export async function logActivity(params: {
       action: params.action,
       entityType: params.entityType,
       entityId: params.entityId,
-      summary: params.summary.slice(0, 240),
-      metadata: params.metadata ?? null,
+      summary: params.summary.th,
+      metadata: params.summary,
     });
   } catch (err) {
     // Audit logging must not fail the primary user action.

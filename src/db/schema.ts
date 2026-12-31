@@ -12,6 +12,7 @@ import {
   uuid,
 } from "drizzle-orm/pg-core";
 import type { AdapterAccountType } from "next-auth/adapters";
+import type { Language, LocalizedText } from "@/lib/i18n";
 
 export interface ItemizedBillItem {
   name: string;
@@ -233,7 +234,8 @@ export const activityLogs = pgTable(
     entityType: text("entity_type").notNull(),
     entityId: uuid("entity_id").notNull(),
     summary: text("summary").notNull(),
-    metadata: jsonb("metadata").$type<Record<string, unknown> | null>(),
+    /** The summary in every language, or null in a row that has only the Thai one. */
+    metadata: jsonb("metadata").$type<LocalizedText>(),
     createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
   },
   (al) => [index("idx_activity_logs_group_created").on(al.groupId, al.createdAt)]
@@ -282,6 +284,7 @@ export const pushSubscriptions = pgTable(
     endpoint: text("endpoint").notNull().unique(),
     p256dh: text("p256dh").notNull(),
     auth: text("auth").notNull(),
+    language: text("language").$type<Language>().default("th").notNull(),
     createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
   },
   (ps) => [index("idx_push_subscriptions_user_id").on(ps.userId)]

@@ -1,5 +1,7 @@
 import { CategoryIcon } from "./category-icon";
+import { useLanguage } from "./language-provider";
 import { formatMoneyFromDecimal } from "@/lib/currencies";
+import { formatShortMonthLabel } from "@/lib/utils";
 import type { CategoryBreakdownItem, MonthlyTrendItem } from "@/lib/analytics";
 
 export type AnalyticsScope = "household" | "mine";
@@ -18,10 +20,11 @@ export function CategoryList({
   currency: string;
   scope: AnalyticsScope;
 }) {
+  const { t } = useLanguage();
   const rows = data
     .map((item) => ({
       id: item.categoryId,
-      name: item.nameTh,
+      name: t(item.nameTh, item.name),
       icon: item.icon,
       amount: scope === "mine" ? item.myShareAmount : item.totalAmount,
       percentage: scope === "mine" ? item.mySharePercentage : item.percentage,
@@ -32,7 +35,7 @@ export function CategoryList({
   if (rows.length === 0) {
     return (
       <p className="rounded-xl bg-surface p-6 text-center text-[15px] text-ink-muted">
-        เดือนนี้ยังไม่มีรายการ
+        {t("เดือนนี้ยังไม่มีรายการ", "No expenses this month")}
       </p>
     );
   }
@@ -64,15 +67,16 @@ export function MonthlyTrend({
   currency: string;
   scope: AnalyticsScope;
 }) {
+  const { language, t } = useLanguage();
   const bars = data.map((item) => ({
     month: item.month,
-    label: item.label,
+    label: formatShortMonthLabel(item.month, language),
     amount: scope === "mine" ? item.myShareAmount : item.totalAmount,
   }));
   if (bars.every((bar) => Number(bar.amount) === 0)) {
     return (
       <p className="rounded-xl bg-surface p-6 text-center text-[15px] text-ink-muted">
-        ช่วงนี้ยังไม่มีรายการ
+        {t("ช่วงนี้ยังไม่มีรายการ", "No expenses in these months")}
       </p>
     );
   }

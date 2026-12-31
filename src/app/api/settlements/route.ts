@@ -95,12 +95,16 @@ export async function POST(request: Request) {
     ]);
 
     const groupRow = groupRows[0];
-    if (!groupRow) throw new HttpError(404, "ไม่พบกลุ่มนี้");
+    if (!groupRow) throw new HttpError(404, "ไม่พบกลุ่มนี้", "This group doesn't exist");
     const payer = members.find((m) => m.userId === parsed.fromUserId);
     const receiver = members.find((m) => m.userId === parsed.toUserId);
 
     if (!payer || !receiver) {
-      throw new HttpError(400, "คนโอนและคนรับต้องอยู่ในกลุ่มนี้");
+      throw new HttpError(
+        400,
+        "คนโอนและคนรับต้องอยู่ในกลุ่มนี้",
+        "The payer and the receiver must be in this group"
+      );
     }
 
     const amountCents = decimalToCents(parsed.amountBase);
@@ -126,17 +130,26 @@ export async function POST(request: Request) {
       action: "settlement_created",
       entityType: "settlement",
       entityId: created.id,
-      summary: `บันทึกการโอน ${amount}`,
+      summary: {
+        th: `บันทึกการโอน ${amount}`,
+        en: `recorded a transfer of ${amount}`,
+      },
     });
 
     void notifyGroupMembers({
       groupId: parsed.groupId,
       actorId: user.id,
-      title: "บันทึกการโอน",
+      title: { th: "บันทึกการโอน", en: "Transfer recorded" },
       action:
         user.id === payer.userId
-          ? `โอนให้ ${receiver.name ?? "สมาชิก"} ${amount}`
-          : `บันทึกว่า ${payer.name ?? "สมาชิก"} โอนให้ ${receiver.name ?? "สมาชิก"} ${amount}`,
+          ? {
+              th: `โอนให้ ${receiver.name ?? "สมาชิก"} ${amount}`,
+              en: `paid ${receiver.name ?? "a member"} ${amount}`,
+            }
+          : {
+              th: `บันทึกว่า ${payer.name ?? "สมาชิก"} โอนให้ ${receiver.name ?? "สมาชิก"} ${amount}`,
+              en: `recorded that ${payer.name ?? "a member"} paid ${receiver.name ?? "a member"} ${amount}`,
+            },
       url: "/expenses?tab=settlements",
     });
 

@@ -32,6 +32,7 @@ export async function GET(request: Request) {
         entityType: activityLogs.entityType,
         entityId: activityLogs.entityId,
         summary: activityLogs.summary,
+        metadata: activityLogs.metadata,
         createdAt: activityLogs.createdAt,
       })
       .from(activityLogs)
@@ -41,8 +42,9 @@ export async function GET(request: Request) {
       .limit(50);
 
     return jsonNoStore({
-      logs: rows.map((r) => ({
+      logs: rows.map(({ metadata, ...r }) => ({
         ...r,
+        summary: metadata ?? { th: r.summary, en: r.summary },
         createdAt: r.createdAt.toISOString(),
       })),
     });

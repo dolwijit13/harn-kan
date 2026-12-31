@@ -1,5 +1,9 @@
 import { clsx, type ClassValue } from "clsx";
 import { twMerge } from "tailwind-merge";
+import type { Language, LocalizedText, PickText } from "./i18n";
+
+/** The Thai locale counts Buddhist years, and the British one puts the day before the month. */
+const DATE_LOCALES: LocalizedText = { th: "th-TH", en: "en-GB" };
 
 export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));
@@ -26,29 +30,29 @@ export function shiftMonth(month: string, delta: number): string {
   return `${y}-${m}`;
 }
 
-export function formatMonthLabel(month: string): string {
+export function formatMonthLabel(month: string, language: Language): string {
   const [yStr, mStr] = month.split("-");
   const date = new Date(Date.UTC(Number(yStr), Number(mStr) - 1, 1));
-  return new Intl.DateTimeFormat("th-TH", {
+  return new Intl.DateTimeFormat(DATE_LOCALES[language], {
     month: "long",
     year: "numeric",
     timeZone: "UTC",
   }).format(date);
 }
 
-export function formatShortMonthLabel(month: string): string {
+export function formatShortMonthLabel(month: string, language: Language): string {
   const [yStr, mStr] = month.split("-");
   const date = new Date(Date.UTC(Number(yStr), Number(mStr) - 1, 1));
-  return new Intl.DateTimeFormat("th-TH", {
+  return new Intl.DateTimeFormat(DATE_LOCALES[language], {
     month: "short",
     timeZone: "UTC",
   }).format(date);
 }
 
-export function formatDisplayDate(dateStr: string): string {
+export function formatDisplayDate(dateStr: string, language: Language): string {
   const parsed = new Date(`${dateStr}T00:00:00Z`);
   if (Number.isNaN(parsed.getTime())) return dateStr;
-  return new Intl.DateTimeFormat("th-TH", {
+  return new Intl.DateTimeFormat(DATE_LOCALES[language], {
     day: "numeric",
     month: "short",
     year: "numeric",
@@ -56,14 +60,17 @@ export function formatDisplayDate(dateStr: string): string {
   }).format(parsed);
 }
 
-export function formatWeekday(dateStr: string): string {
-  return new Intl.DateTimeFormat("th-TH", { weekday: "long", timeZone: "UTC" })
+export function formatWeekday(dateStr: string, language: Language): string {
+  return new Intl.DateTimeFormat(DATE_LOCALES[language], {
+    weekday: language === "th" ? "long" : "short",
+    timeZone: "UTC",
+  })
     .format(new Date(`${dateStr}T00:00:00Z`))
     .replace(/^วัน/, "");
 }
 
-export function formatDateTime(isoStr: string): string {
-  return new Intl.DateTimeFormat("th-TH", {
+export function formatDateTime(isoStr: string, language: Language): string {
+  return new Intl.DateTimeFormat(DATE_LOCALES[language], {
     day: "numeric",
     month: "short",
     hour: "2-digit",
@@ -76,7 +83,7 @@ export function spaceLatin(text: string): string {
   return text.replace(/[\u0E00-\u0E7F](?=[A-Za-z])|[A-Za-z](?=[\u0E00-\u0E7F])/g, "$& ");
 }
 
-/** Says who pays whom, with "คุณ" for the member `meId`. */
+/** Says who pays whom, with "คุณ" or "You" for the member `meId`. */
 export function transferLabel(
   transfer: {
     fromUserId: string;
@@ -84,10 +91,13 @@ export function transferLabel(
     toUserId: string;
     toUserName: string | null;
   },
-  meId: string | undefined
+  meId: string | undefined,
+  t: PickText
 ): string {
-  const from =
-    transfer.fromUserId === meId ? "คุณ" : `${transfer.fromUserName ?? "สมาชิก"} `;
-  const to = transfer.toUserId === meId ? "คุณ" : (transfer.toUserName ?? "สมาชิก");
-  return spaceLatin(`${from}โอนให้${to}`);
+  const nameOf = (id: string, name: string | null) =>
+    id === meId ? t("คุณ", "You") : (name ?? t("สมาชิก", "Member"));
+  const from = nameOf(transfer.fromUserId, transfer.fromUserName);
+  const to = nameOf(transfer.toUserId, transfer.toUserName);
+  const gap = transfer.fromUserId === meId ? "" : " ";
+  return spaceLatin(t(`${from}${gap}โอนให้${to}`, `${from} → ${to}`));
 }

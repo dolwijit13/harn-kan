@@ -94,6 +94,8 @@ async function run() {
     )
   `;
 
+  await sql`ALTER TABLE "push_subscriptions" ADD COLUMN IF NOT EXISTS "language" text NOT NULL DEFAULT 'th'`;
+
   // Indexes (idempotent)
   await sql`CREATE INDEX IF NOT EXISTS "idx_group_members_user_id" ON "group_members" ("user_id")`;
   await sql`CREATE INDEX IF NOT EXISTS "idx_expenses_group_active_date" ON "expenses" ("group_id", "deleted_at", "expense_date")`;

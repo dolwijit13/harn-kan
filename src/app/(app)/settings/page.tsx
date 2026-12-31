@@ -7,8 +7,11 @@ import { useQueryClient } from "@tanstack/react-query";
 import { Check } from "lucide-react";
 import { SegmentedControl } from "@/components/segmented-control";
 import { useWorkspace } from "@/components/workspace-provider";
+import { useLanguage } from "@/components/language-provider";
 import { SUPPORTED_CURRENCIES } from "@/lib/currencies";
+import { errorText, LocalizedError, type Language } from "@/lib/i18n";
 import { clearAllPersistedCaches } from "@/lib/query-cache";
+import { saveLanguage } from "./actions";
 
 function urlBase64ToUint8Array(base64String: string): Uint8Array<ArrayBuffer> {
   const padding = "=".repeat((4 - (base64String.length % 4)) % 4);
@@ -22,7 +25,20 @@ function urlBase64ToUint8Array(base64String: string): Uint8Array<ArrayBuffer> {
   return outputArray;
 }
 
+/** Sends the push subscription to the server, which stores it with the language of the device. */
+async function savePushSubscription(subscription: PushSubscription): Promise<void> {
+  const res = await fetch("/api/push/subscribe", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(subscription.toJSON()),
+  });
+  if (!res.ok) {
+    throw new LocalizedError("เปิดแจ้งเตือนไม่สำเร็จ", "Couldn't turn on notifications");
+  }
+}
+
 export default function SettingsPage() {
+  const { language, t } = useLanguage();
   const { me, invalidateWorkspace } = useWorkspace();
   const { theme, setTheme } = useTheme();
   const queryClient = useQueryClient();
@@ -39,6 +55,7 @@ export default function SettingsPage() {
   const [pushPublicKey, setPushPublicKey] = useState<string | null>(null);
   const [pushSubscribed, setPushSubscribed] = useState(false);
   const [pushBusy, setPushBusy] = useState(false);
+  const [languageFailed, setLanguageFailed] = useState(false);
   const [pushNote, setPushNote] = useState<string | null>(null);
 
   useEffect(() => setMounted(true), []);
@@ -51,7 +68,8 @@ export default function SettingsPage() {
 
   useEffect(() => {
     if (typeof window === "undefined") return;
-    const supported = "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
+    const supported =
+      "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
     setPushSupported(supported);
     if (!supported) return;
 
@@ -85,7 +103,7 @@ export default function SettingsPage() {
       });
       if (!res.ok) {
         const body = (await res.json().catch(() => ({}))) as { error?: string };
-        throw new Error(body.error ?? "บันทึกไม่สำเร็จ");
+        throw new Error(body.error ?? t("บันทึกไม่สำเร็จ", "Couldn't save"));
       }
       const updated = (await res.json()) as {
         id: string;
@@ -99,7 +117,7 @@ export default function SettingsPage() {
       setSaved(true);
       setTimeout(() => setSaved(false), 2000);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "บันทึกไม่สำเร็จ");
+      setError(errorText(err, language));
     } finally {
       setSaving(false);
     }
@@ -121,33 +139,45 @@ export default function SettingsPage() {
         });
         await existing.unsubscribe();
         setPushSubscribed(false);
-        setPushNote("ปิดแจ้งเตือนแล้ว");
+        setPushNote(t("ปิดแจ้งเตือนแล้ว", "Notifications are off"));
       } else {
         const permission = await Notification.requestPermission();
         if (permission !== "granted") {
-          setPushNote("ยังไม่ได้อนุญาตแจ้งเตือน เปิดได้ในการตั้งค่าของเครื่อง");
+          setPushNote(
+            t(
+              "ยังไม่ได้อนุญาตแจ้งเตือน เปิดได้ในการตั้งค่าของเครื่อง",
+              "Notifications aren't allowed. You can allow them in your device settings"
+            )
+          );
           return;
         }
-        const sub = await reg.pushManager.subscribe({
-          userVisibleOnly: true,
-          applicationServerKey: urlBase64ToUint8Array(pushPublicKey),
-        });
-        const res = await fetch("/api/push/subscribe", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(sub.toJSON()),
-        });
-        if (!res.ok) {
-          const body = (await res.json().catch(() => ({}))) as { error?: string };
-          throw new Error(body.error ?? "เปิดแจ้งเตือนไม่สำเร็จ");
-        }
+        await savePushSubscription(
+          await reg.pushManager.subscribe({
+            userVisibleOnly: true,
+            applicationServerKey: urlBase64ToUint8Array(pushPublicKey),
+          })
+        );
         setPushSubscribed(true);
-        setPushNote("เปิดแจ้งเตือนบนเครื่องนี้แล้ว");
+        setPushNote(t("เปิดแจ้งเตือนบนเครื่องนี้แล้ว", "Notifications are on for this device"));
       }
     } catch (err) {
-      setPushNote(err instanceof Error ? err.message : "เปลี่ยนการแจ้งเตือนไม่สำเร็จ");
+      setPushNote(errorText(err, language));
     } finally {
       setPushBusy(false);
+    }
+  };
+
+  const handleLanguageChange = async (next: Language) => {
+    setLanguageFailed(false);
+    setPushNote(null);
+    try {
+      await saveLanguage(next);
+      if (!pushSubscribed) return;
+      const reg = await navigator.serviceWorker.ready;
+      const subscription = await reg.pushManager.getSubscription();
+      if (subscription) await savePushSubscription(subscription);
+    } catch {
+      setLanguageFailed(true);
     }
   };
 
@@ -163,16 +193,16 @@ export default function SettingsPage() {
   return (
     <div className="space-y-6">
       <form onSubmit={handleSave} className="space-y-2">
-        <h1 className="hk-heading">โปรไฟล์</h1>
+        <h1 className="hk-heading">{t("โปรไฟล์", "Profile")}</h1>
         <div className="space-y-4 rounded-xl bg-surface p-4">
           <div>
             <label htmlFor="display-name" className="hk-label">
-              ชื่อเล่น
+              {t("ชื่อเล่น", "Nickname")}
             </label>
             <input
               id="display-name"
               type="text"
-              placeholder="เช่น บั๊มพ์, เอย"
+              placeholder={t("เช่น บั๊มพ์, เอย", "Bump, Oey...")}
               value={name}
               onChange={(e) => setName(e.target.value)}
               maxLength={80}
@@ -182,7 +212,7 @@ export default function SettingsPage() {
           </div>
           <div>
             <label htmlFor="default-currency" className="hk-label">
-              สกุลเงินที่ใช้ตอนเพิ่มรายการ
+              {t("สกุลเงินที่ใช้ตอนเพิ่มรายการ", "Currency for new expenses")}
             </label>
             <select
               id="default-currency"
@@ -192,7 +222,7 @@ export default function SettingsPage() {
             >
               {SUPPORTED_CURRENCIES.map((c) => (
                 <option key={c.code} value={c.code}>
-                  {c.code} {c.name}
+                  {c.code} {c.name[language]}
                 </option>
               ))}
             </select>
@@ -206,21 +236,31 @@ export default function SettingsPage() {
 
           <button type="submit" disabled={saving} className="hk-btn hk-btn-primary w-full">
             {saved && <Check className="h-4 w-4" />}
-            {saving ? "กำลังบันทึก..." : saved ? "บันทึกแล้ว" : "บันทึก"}
+            {saving
+              ? t("กำลังบันทึก...", "Saving...")
+              : saved
+                ? t("บันทึกแล้ว", "Saved")
+                : t("บันทึก", "Save")}
           </button>
         </div>
       </form>
 
       <section className="space-y-2">
-        <h2 className="hk-heading">แจ้งเตือน</h2>
+        <h2 className="hk-heading">{t("แจ้งเตือน", "Notifications")}</h2>
         <div className="flex items-center justify-between gap-3 rounded-xl bg-surface p-4">
           <p className="text-[15px] leading-snug" role="status">
             {pushNote ??
               (!pushSupported
-                ? "เบราว์เซอร์นี้ยังรับแจ้งเตือนไม่ได้ บน iPhone ให้เพิ่มแอปลงหน้าจอโฮมก่อน"
+                ? t(
+                    "เบราว์เซอร์นี้ยังรับแจ้งเตือนไม่ได้ บน iPhone ให้เพิ่มแอปลงหน้าจอโฮมก่อน",
+                    "This browser can't get notifications. On iPhone, add the app to the home screen first"
+                  )
                 : pushConfigured === false
-                  ? "เซิร์ฟเวอร์ยังไม่ได้ตั้งค่าแจ้งเตือน"
-                  : "แจ้งเมื่อมีคนเพิ่ม แก้ ลบรายการ หรือโอนเงิน")}
+                  ? t("เซิร์ฟเวอร์ยังไม่ได้ตั้งค่าแจ้งเตือน", "The server has no notifications set up")
+                  : t(
+                      "แจ้งเมื่อมีคนเพิ่ม แก้ ลบรายการ หรือโอนเงิน",
+                      "Get a message when someone adds, edits or deletes an expense, or records a transfer"
+                    ))}
           </p>
           {pushSupported && pushConfigured && (
             <button
@@ -229,20 +269,42 @@ export default function SettingsPage() {
               disabled={pushBusy}
               className={`hk-btn shrink-0 ${pushSubscribed ? "hk-btn-plain" : "hk-btn-primary"}`}
             >
-              {pushBusy ? "รอสักครู่" : pushSubscribed ? "ปิดแจ้งเตือน" : "เปิดแจ้งเตือน"}
+              {pushBusy
+                ? t("รอสักครู่", "One moment")
+                : pushSubscribed
+                  ? t("ปิดแจ้งเตือน", "Turn off")
+                  : t("เปิดแจ้งเตือน", "Turn on")}
             </button>
           )}
         </div>
       </section>
 
       <section className="space-y-2">
-        <h2 className="hk-heading">ธีม</h2>
+        <h2 className="hk-heading">{t("ภาษา", "Language")}</h2>
         <SegmentedControl
-          label="ธีม"
+          label={t("ภาษา", "Language")}
           options={[
-            { value: "light", label: "สว่าง" },
-            { value: "dark", label: "มืด" },
-            { value: "system", label: "ตามเครื่อง" },
+            { value: "th", label: "ไทย" },
+            { value: "en", label: "English" },
+          ]}
+          value={language}
+          onChange={(next) => void handleLanguageChange(next)}
+        />
+        {languageFailed && (
+          <p className="hk-error" role="alert">
+            {t("เปลี่ยนภาษาไม่สำเร็จ ลองใหม่อีกครั้ง", "Couldn't finish changing the language. Try again")}
+          </p>
+        )}
+      </section>
+
+      <section className="space-y-2">
+        <h2 className="hk-heading">{t("ธีม", "Theme")}</h2>
+        <SegmentedControl
+          label={t("ธีม", "Theme")}
+          options={[
+            { value: "light", label: t("สว่าง", "Light") },
+            { value: "dark", label: t("มืด", "Dark") },
+            { value: "system", label: t("ตามเครื่อง", "Device") },
           ]}
           value={mounted ? theme : undefined}
           onChange={setTheme}
@@ -250,15 +312,25 @@ export default function SettingsPage() {
       </section>
 
       <section className="space-y-2">
-        <h2 className="hk-heading">เพิ่มลงหน้าจอโฮม</h2>
+        <h2 className="hk-heading">{t("เพิ่มลงหน้าจอโฮม", "Add to home screen")}</h2>
         <dl className="hk-list">
           <div>
             <dt className="w-20 shrink-0">iPhone</dt>
-            <dd className="text-ink-muted">เปิดใน Safari กดแชร์ แล้วเลือก “เพิ่มไปยังหน้าจอโฮม”</dd>
+            <dd className="text-ink-muted">
+              {t(
+                "เปิดใน Safari กดแชร์ แล้วเลือก “เพิ่มไปยังหน้าจอโฮม”",
+                "Open in Safari, tap Share, then “Add to Home Screen”"
+              )}
+            </dd>
           </div>
           <div>
             <dt className="w-20 shrink-0">Android</dt>
-            <dd className="text-ink-muted">เปิดใน Chrome กด ⋮ แล้วเลือก “ติดตั้งแอป”</dd>
+            <dd className="text-ink-muted">
+              {t(
+                "เปิดใน Chrome กด ⋮ แล้วเลือก “ติดตั้งแอป”",
+                "Open in Chrome, tap ⋮, then “Install app”"
+              )}
+            </dd>
           </div>
         </dl>
       </section>
@@ -268,7 +340,7 @@ export default function SettingsPage() {
         onClick={() => void handleSignOut()}
         className="hk-btn w-full bg-surface text-owe"
       >
-        ออกจากระบบ
+        {t("ออกจากระบบ", "Sign out")}
       </button>
     </div>
   );

@@ -2,6 +2,9 @@ import * as webpush from "web-push";
 import { and, eq, ne } from "drizzle-orm";
 import { getDb } from "@/db";
 import { groupMembers, pushSubscriptions, users } from "@/db/schema";
+import type { LocalizedText } from "./i18n";
+
+const SOMEONE: LocalizedText = { th: "มีคน", en: "Someone" };
 
 export function isPushConfigured(): boolean {
   return Boolean(
@@ -24,12 +27,15 @@ function ensureVapid(): boolean {
   return true;
 }
 
-/** Sends a push to every group member except the actor. Its body is the actor's name and action. */
+/**
+ * Sends a push to every group member except the actor, in the language of each device.
+ * Its body is the actor's name and action.
+ */
 export async function notifyGroupMembers(params: {
   groupId: string;
   actorId: string;
-  title: string;
-  action: string;
+  title: LocalizedText;
+  action: LocalizedText;
   url?: string;
 }): Promise<void> {
   if (!ensureVapid()) return;
@@ -46,6 +52,7 @@ export async function notifyGroupMembers(params: {
         endpoint: pushSubscriptions.endpoint,
         p256dh: pushSubscriptions.p256dh,
         auth: pushSubscriptions.auth,
+        language: pushSubscriptions.language,
       })
       .from(groupMembers)
       .innerJoin(pushSubscriptions, eq(pushSubscriptions.userId, groupMembers.userId))
@@ -58,12 +65,6 @@ export async function notifyGroupMembers(params: {
 
     if (subs.length === 0) return;
 
-    const payload = JSON.stringify({
-      title: params.title,
-      body: `${actor?.name ?? "มีคน"} ${params.action}`,
-      url: params.url ?? "/",
-    });
-
     await Promise.all(
       subs.map(async (sub) => {
         try {
@@ -72,7 +73,11 @@ export async function notifyGroupMembers(params: {
               endpoint: sub.endpoint,
               keys: { p256dh: sub.p256dh, auth: sub.auth },
             },
-            payload
+            JSON.stringify({
+              title: params.title[sub.language],
+              body: `${actor?.name ?? SOMEONE[sub.language]} ${params.action[sub.language]}`,
+              url: params.url ?? "/",
+            })
           );
         } catch (err) {
           const statusCode =

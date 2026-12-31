@@ -15,6 +15,8 @@ import {
   subscribeCachePersistence,
 } from "@/lib/query-cache";
 import type { ExpenseDTO, GroupDetailDTO, GroupSummaryDTO, MeDTO } from "@/lib/types";
+import { useLanguage } from "./language-provider";
+import { LocalizedError, errorText } from "@/lib/i18n";
 
 interface WorkspaceContextValue {
   me: MeDTO | null;
@@ -45,7 +47,11 @@ async function fetchJson<T>(url: string): Promise<T> {
   const res = await fetch(url, { cache: "no-store" });
   if (!res.ok) {
     const body = (await res.json().catch(() => ({}))) as { error?: string };
-    throw new Error(body.error ?? `ทำรายการไม่สำเร็จ (${res.status})`);
+    if (body.error) throw new Error(body.error);
+    throw new LocalizedError(
+      `ทำรายการไม่สำเร็จ (${res.status})`,
+      `Something went wrong (${res.status})`
+    );
   }
   return res.json() as Promise<T>;
 }
@@ -57,6 +63,7 @@ export function WorkspaceProvider({
   initialUser: MeDTO;
   children: React.ReactNode;
 }) {
+  const { language } = useLanguage();
   const queryClient = useQueryClient();
   const [cacheHydrated, setCacheHydrated] = useState(false);
   const [selectedGroupId, setSelectedGroupId] = useState<string | null>(null);
@@ -167,12 +174,8 @@ export function WorkspaceProvider({
     setSettlePrefill(null);
   }, []);
 
-  const errorMessage =
-    groupsQuery.error instanceof Error
-      ? groupsQuery.error.message
-      : groupDetailQuery.error instanceof Error
-        ? groupDetailQuery.error.message
-        : null;
+  const error = groupsQuery.error ?? groupDetailQuery.error;
+  const errorMessage = error && errorText(error, language);
 
   return (
     <WorkspaceContext.Provider

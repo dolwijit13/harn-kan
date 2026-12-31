@@ -1,5 +1,6 @@
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { shiftMonth } from "@/lib/utils";
+import { useLanguage } from "./language-provider";
 
 export function MonthPicker({
   month,
@@ -10,6 +11,7 @@ export function MonthPicker({
   onChange: (month: string) => void;
   children: React.ReactNode;
 }) {
+  const { t } = useLanguage();
   const buttonClass =
     "flex h-11 w-11 items-center justify-center rounded-xl text-ink hover:bg-surface-muted";
   return (
@@ -18,7 +20,7 @@ export function MonthPicker({
         type="button"
         onClick={() => onChange(shiftMonth(month, -1))}
         className={buttonClass}
-        aria-label="เดือนก่อน"
+        aria-label={t("เดือนก่อน", "Previous month")}
       >
         <ChevronLeft className="h-5 w-5" />
       </button>
@@ -27,7 +29,7 @@ export function MonthPicker({
         type="button"
         onClick={() => onChange(shiftMonth(month, 1))}
         className={buttonClass}
-        aria-label="เดือนถัดไป"
+        aria-label={t("เดือนถัดไป", "Next month")}
       >
         <ChevronRight className="h-5 w-5" />
       </button>

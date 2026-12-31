@@ -5,17 +5,14 @@ import { Check, Settings2 } from "lucide-react";
 import { SegmentedControl } from "@/components/segmented-control";
 import { useWorkspace } from "@/components/workspace-provider";
 import { SpaceSettingsDialog } from "@/components/space-settings-dialog";
+import { useLanguage } from "@/components/language-provider";
 import { SUPPORTED_CURRENCIES, formatMoneyFromCents } from "@/lib/currencies";
+import { errorText } from "@/lib/i18n";
 import type { GroupSummaryDTO } from "@/lib/types";
 
 export default function GroupsPage() {
-  const {
-    me,
-    groups,
-    activeGroupId,
-    setActiveGroupId,
-    invalidateWorkspace,
-  } = useWorkspace();
+  const { language, t } = useLanguage();
+  const { me, groups, activeGroupId, setActiveGroupId, invalidateWorkspace } = useWorkspace();
 
   const [name, setName] = useState("");
   const [type, setType] = useState<"couple" | "group">("group");
@@ -38,14 +35,14 @@ export default function GroupsPage() {
       });
       if (!res.ok) {
         const body = (await res.json().catch(() => ({}))) as { error?: string };
-        throw new Error(body.error ?? "สร้างกลุ่มไม่สำเร็จ");
+        throw new Error(body.error ?? t("สร้างกลุ่มไม่สำเร็จ", "Couldn't create the group"));
       }
       const created = (await res.json()) as { id: string };
       setName("");
       await invalidateWorkspace();
       setActiveGroupId(created.id);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "สร้างกลุ่มไม่สำเร็จ");
+      setError(errorText(err, language));
     } finally {
       setCreating(false);
     }
@@ -62,7 +59,7 @@ export default function GroupsPage() {
   return (
     <div className="space-y-6">
       <section className="space-y-2">
-        <h1 className="hk-heading">กลุ่มของคุณ</h1>
+        <h1 className="hk-heading">{t("กลุ่มของคุณ", "Your groups")}</h1>
         <ul className="hk-list">
           {groups.map((g) => (
             <li key={g.id} className="!gap-0 !py-0 !pr-1">
@@ -76,11 +73,17 @@ export default function GroupsPage() {
                   <span className="flex items-center gap-1.5">
                     <span className="truncate font-semibold">{g.name}</span>
                     {g.id === activeGroupId && (
-                      <Check className="h-4 w-4 shrink-0 text-brand" aria-label="กำลังใช้" />
+                      <Check
+                        className="h-4 w-4 shrink-0 text-brand"
+                        aria-label={t("กำลังใช้", "In use")}
+                      />
                     )}
                   </span>
                   <span className="block text-[13px] text-ink-muted">
-                    {g.memberCount} คน ใช้ {g.defaultCurrency}
+                    {t(
+                      `${g.memberCount} คน ใช้ ${g.defaultCurrency}`,
+                      `People: ${g.memberCount}, ${g.defaultCurrency}`
+                    )}
                   </span>
                 </span>
                 <span
@@ -102,13 +105,13 @@ export default function GroupsPage() {
                 onClick={() => void copyInvite(g.id, g.inviteCode)}
                 className="ml-1 min-h-11 w-[76px] shrink-0 text-center text-sm font-semibold text-brand"
               >
-                {copiedId === g.id ? "คัดลอกแล้ว" : "คัดลอกลิงก์"}
+                {copiedId === g.id ? t("คัดลอกแล้ว", "Copied") : t("คัดลอกลิงก์", "Copy link")}
               </button>
               <button
                 type="button"
                 onClick={() => setEditingGroup(g)}
                 className="flex h-11 w-11 shrink-0 items-center justify-center text-ink-muted hover:text-ink"
-                aria-label={`ตั้งค่า ${g.name}`}
+                aria-label={t(`ตั้งค่า ${g.name}`, `Settings for ${g.name}`)}
               >
                 <Settings2 className="h-5 w-5" />
               </button>
@@ -118,16 +121,16 @@ export default function GroupsPage() {
       </section>
 
       <form onSubmit={handleCreate} className="space-y-2">
-        <h2 className="hk-heading">สร้างกลุ่มใหม่</h2>
+        <h2 className="hk-heading">{t("สร้างกลุ่มใหม่", "Create a group")}</h2>
         <div className="space-y-4 rounded-xl bg-surface p-4">
           <div>
             <label htmlFor="group-name" className="hk-label">
-              ชื่อกลุ่ม
+              {t("ชื่อกลุ่ม", "Group name")}
             </label>
             <input
               id="group-name"
               type="text"
-              placeholder="เช่น ทริปญี่ปุ่น, บ้าน"
+              placeholder={t("เช่น ทริปญี่ปุ่น, บ้าน", "Japan trip, home...")}
               value={name}
               onChange={(e) => setName(e.target.value)}
               maxLength={80}
@@ -137,7 +140,7 @@ export default function GroupsPage() {
           </div>
           <div>
             <label htmlFor="group-currency" className="hk-label">
-              สกุลเงินของกลุ่ม
+              {t("สกุลเงินของกลุ่ม", "Group currency")}
             </label>
             <select
               id="group-currency"
@@ -147,20 +150,20 @@ export default function GroupsPage() {
             >
               {SUPPORTED_CURRENCIES.map((c) => (
                 <option key={c.code} value={c.code}>
-                  {c.code} {c.name}
+                  {c.code} {c.name[language]}
                 </option>
               ))}
             </select>
           </div>
           <div>
             <p className="hk-label" aria-hidden="true">
-              จำนวนคน
+              {t("จำนวนคน", "Group size")}
             </p>
             <SegmentedControl
-              label="จำนวนคน"
+              label={t("จำนวนคน", "Group size")}
               options={[
-                { value: "couple", label: "สองคน" },
-                { value: "group", label: "หลายคน" },
+                { value: "couple", label: t("สองคน", "Two people") },
+                { value: "group", label: t("หลายคน", "More people") },
               ]}
               value={type}
               onChange={setType}
@@ -174,7 +177,7 @@ export default function GroupsPage() {
           )}
 
           <button type="submit" disabled={creating} className="hk-btn hk-btn-primary w-full">
-            {creating ? "กำลังสร้าง..." : "สร้างกลุ่ม"}
+            {creating ? t("กำลังสร้าง...", "Creating...") : t("สร้างกลุ่ม", "Create group")}
           </button>
         </div>
       </form>

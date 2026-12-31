@@ -41,16 +41,21 @@ export async function prepareExpense(
   ]);
 
   const groupRow = groupRows[0];
-  if (!groupRow) throw new HttpError(404, "ไม่พบกลุ่มนี้");
-  if (categoryRows.length === 0) throw new HttpError(400, "หมวดหมู่นี้ใช้ไม่ได้");
+  if (!groupRow) throw new HttpError(404, "ไม่พบกลุ่มนี้", "This group doesn't exist");
+  if (categoryRows.length === 0)
+    throw new HttpError(400, "หมวดหมู่นี้ใช้ไม่ได้", "This category can't be used");
 
   const memberSet = new Set(members.map((m) => m.userId));
   if (!memberSet.has(input.paidBy)) {
-    throw new HttpError(400, "คนจ่ายต้องอยู่ในกลุ่มนี้");
+    throw new HttpError(400, "คนจ่ายต้องอยู่ในกลุ่มนี้", "The payer must be in this group");
   }
   for (const p of input.participants) {
     if (!memberSet.has(p.userId)) {
-      throw new HttpError(400, "คนที่หารต้องอยู่ในกลุ่มนี้ทุกคน");
+      throw new HttpError(
+        400,
+        "คนที่หารต้องอยู่ในกลุ่มนี้ทุกคน",
+        "Everyone who shares the cost must be in this group"
+      );
     }
   }
 
@@ -58,7 +63,11 @@ export async function prepareExpense(
   for (const item of itemizedData?.items ?? []) {
     for (const uid of item.assignedUserIds) {
       if (!memberSet.has(uid)) {
-        throw new HttpError(400, "คนที่หารแต่ละรายการต้องอยู่ในกลุ่มนี้");
+        throw new HttpError(
+          400,
+          "คนที่หารแต่ละรายการต้องอยู่ในกลุ่มนี้",
+          "Everyone who shares an item must be in this group"
+        );
       }
     }
   }
@@ -78,30 +87,26 @@ export async function prepareExpense(
   let baseCents: number;
   let splits: CalculatedSplit[];
 
-  try {
-    if (itemizedData) {
-      const res = calculateItemizedSplits({
-        items: itemizedData.items,
-        serviceChargePct: itemizedData.serviceChargePct,
-        vatPct: itemizedData.vatPct,
-        exchangeRate,
-        paidByUserId: input.paidBy,
-      });
-      originalCents = res.totalOriginalCents;
-      baseCents = res.baseAmountCents;
-      splits = res.splits;
-    } else {
-      originalCents = decimalToCents(input.originalAmount);
-      baseCents = convertToBaseCents(originalCents, exchangeRate);
-      splits = calculateSplits({
-        baseAmountCents: baseCents,
-        splitType: input.splitType,
-        participants: input.participants,
-        paidByUserId: input.paidBy,
-      });
-    }
-  } catch (e) {
-    throw new HttpError(400, e instanceof Error ? e.message : "หารยอดนี้ไม่ได้");
+  if (itemizedData) {
+    const res = calculateItemizedSplits({
+      items: itemizedData.items,
+      serviceChargePct: itemizedData.serviceChargePct,
+      vatPct: itemizedData.vatPct,
+      exchangeRate,
+      paidByUserId: input.paidBy,
+    });
+    originalCents = res.totalOriginalCents;
+    baseCents = res.baseAmountCents;
+    splits = res.splits;
+  } else {
+    originalCents = decimalToCents(input.originalAmount);
+    baseCents = convertToBaseCents(originalCents, exchangeRate);
+    splits = calculateSplits({
+      baseAmountCents: baseCents,
+      splitType: input.splitType,
+      participants: input.participants,
+      paidByUserId: input.paidBy,
+    });
   }
 
   return {

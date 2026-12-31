@@ -1,4 +1,5 @@
 import type { SplitType } from "@/db/schema";
+import { LocalizedError } from "./i18n";
 
 const DECIMAL_PATTERN = /^(-?)(\d+)(?:\.(\d+))?$/;
 const SCALE_6 = 1_000_000n;
@@ -12,7 +13,7 @@ export function decimalToCents(input: string | number): number {
   const raw = (typeof input === "number" ? input.toFixed(6) : input).trim();
   const match = DECIMAL_PATTERN.exec(raw);
   if (!match) {
-    throw new Error(`"${raw}" ไม่ใช่ตัวเลขที่ใช้ได้`);
+    throw new LocalizedError(`"${raw}" ไม่ใช่ตัวเลขที่ใช้ได้`, `"${raw}" isn't a valid number`);
   }
 
   const sign = match[1] === "-" ? -1n : 1n;
@@ -33,7 +34,7 @@ export function decimalToScaled(input: string | number, decimals: number): bigin
   const raw = (typeof input === "number" ? input.toFixed(decimals + 1) : input).trim();
   const match = DECIMAL_PATTERN.exec(raw);
   if (!match) {
-    throw new Error(`"${raw}" ไม่ใช่ตัวเลขที่ใช้ได้`);
+    throw new LocalizedError(`"${raw}" ไม่ใช่ตัวเลขที่ใช้ได้`, `"${raw}" isn't a valid number`);
   }
   const sign = match[1] === "-" ? -1n : 1n;
   const whole = BigInt(match[2]);
@@ -67,7 +68,7 @@ export function convertToBaseCents(originalCents: number, exchangeRate: string |
   const orig = BigInt(Math.round(originalCents));
   const rateScaled = decimalToScaled(exchangeRate, 6);
   if (rateScaled <= 0n) {
-    throw new Error("เรตต้องมากกว่า 0");
+    throw new LocalizedError("เรตต้องมากกว่า 0", "The rate must be more than 0");
   }
   const product = orig * rateScaled;
   const half = SCALE_6 / 2n;
@@ -86,7 +87,7 @@ function distributeProportionally(
 ): Map<string, number> {
   const totalWeight = entries.reduce((sum, e) => sum + e.weight, 0n);
   if (totalWeight <= 0n) {
-    throw new Error("ส่วนที่หารต้องมากกว่า 0");
+    throw new LocalizedError("ส่วนที่หารต้องมากกว่า 0", "Split parts must be more than 0");
   }
 
   const totalBig = BigInt(totalCents);
@@ -141,15 +142,15 @@ export function calculateSplits(params: {
   const { baseAmountCents, splitType, participants, paidByUserId } = params;
 
   if (baseAmountCents <= 0) {
-    throw new Error("จำนวนเงินต้องมากกว่า 0");
+    throw new LocalizedError("จำนวนเงินต้องมากกว่า 0", "The amount must be more than 0");
   }
   if (participants.length === 0) {
-    throw new Error("เลือกคนที่หารอย่างน้อย 1 คน");
+    throw new LocalizedError("เลือกคนที่หารอย่างน้อย 1 คน", "Pick at least one person to split with");
   }
 
   const uniqueIds = new Set(participants.map((p) => p.userId));
   if (uniqueIds.size !== participants.length) {
-    throw new Error("มีชื่อซ้ำในคนที่หาร");
+    throw new LocalizedError("มีชื่อซ้ำในคนที่หาร", "Someone is in the split twice");
   }
 
   // Deterministic ordering: payer first (for predictable remainder cent allocation), then userId asc.
@@ -178,15 +179,16 @@ export function calculateSplits(params: {
     const rows = sorted.map((p) => {
       const cents = decimalToCents(p.value ?? "0");
       if (cents < 0) {
-        throw new Error("ยอดของแต่ละคนติดลบไม่ได้");
+        throw new LocalizedError("ยอดของแต่ละคนติดลบไม่ได้", "A person's amount can't be negative");
       }
       sumCents += cents;
       return { userId: p.userId, owedCents: cents };
     });
 
     if (sumCents !== baseAmountCents) {
-      throw new Error(
-        `ยอดของแต่ละคนรวมได้ ${centsToDecimal(sumCents)} แต่ยอดทั้งหมดคือ ${centsToDecimal(baseAmountCents)}`
+      throw new LocalizedError(
+        `ยอดของแต่ละคนรวมได้ ${centsToDecimal(sumCents)} แต่ยอดทั้งหมดคือ ${centsToDecimal(baseAmountCents)}`,
+        `The amounts add up to ${centsToDecimal(sumCents)}, but the total is ${centsToDecimal(baseAmountCents)}`
       );
     }
 
@@ -202,7 +204,7 @@ export function calculateSplits(params: {
     const weights = sorted.map((p) => {
       const pctScaled = decimalToScaled(p.value ?? "0", 4);
       if (pctScaled < 0n) {
-        throw new Error("เปอร์เซ็นต์ติดลบไม่ได้");
+        throw new LocalizedError("เปอร์เซ็นต์ติดลบไม่ได้", "Percentages can't be negative");
       }
       return { userId: p.userId, weight: pctScaled, raw: p.value ?? "0" };
     });
@@ -210,7 +212,7 @@ export function calculateSplits(params: {
     const totalPct = weights.reduce((sum, w) => sum + w.weight, 0n);
     const hundredPct = 100n * SCALE_4;
     if (totalPct !== hundredPct) {
-      throw new Error("เปอร์เซ็นต์ต้องรวมกันได้ 100%");
+      throw new LocalizedError("เปอร์เซ็นต์ต้องรวมกันได้ 100%", "Percentages must add up to 100%");
     }
 
     const allocated = distributeProportionally(baseAmountCents, weights, paidByUserId);
@@ -230,7 +232,7 @@ export function calculateSplits(params: {
     const weights = sorted.map((p) => {
       const shareScaled = decimalToScaled(p.value ?? "0", 4);
       if (shareScaled <= 0n) {
-        throw new Error("สัดส่วนต้องมากกว่า 0");
+        throw new LocalizedError("สัดส่วนต้องมากกว่า 0", "Shares must be more than 0");
       }
       return { userId: p.userId, weight: shareScaled };
     });
@@ -296,16 +298,19 @@ export function calculateItemizedSplits(params: {
   const { items, serviceChargePct, vatPct, exchangeRate, paidByUserId } = params;
 
   if (items.length === 0) {
-    throw new Error("เพิ่มรายการในบิลอย่างน้อย 1 รายการ");
+    throw new LocalizedError("เพิ่มรายการในบิลอย่างน้อย 1 รายการ", "Add at least one item to the bill");
   }
 
   const scScaled = decimalToScaled(serviceChargePct || "0", 4);
   const vatScaled = decimalToScaled(vatPct || "0", 4);
   if (scScaled < 0n || scScaled > 100n * SCALE_4) {
-    throw new Error("เซอร์วิสชาร์จต้องอยู่ระหว่าง 0 ถึง 100%");
+    throw new LocalizedError(
+      "เซอร์วิสชาร์จต้องอยู่ระหว่าง 0 ถึง 100%",
+      "The service charge must be between 0 and 100%"
+    );
   }
   if (vatScaled < 0n || vatScaled > 100n * SCALE_4) {
-    throw new Error("VAT ต้องอยู่ระหว่าง 0 ถึง 100%");
+    throw new LocalizedError("VAT ต้องอยู่ระหว่าง 0 ถึง 100%", "VAT must be between 0 and 100%");
   }
 
   const userSubtotalCents = new Map<string, number>();
@@ -314,11 +319,17 @@ export function calculateItemizedSplits(params: {
   for (const item of items) {
     const amountCents = decimalToCents(item.amount);
     if (amountCents <= 0) {
-      throw new Error(`ใส่ราคา "${item.name || "ไม่มีชื่อ"}" ให้มากกว่า 0`);
+      throw new LocalizedError(
+        `ใส่ราคา "${item.name || "ไม่มีชื่อ"}" ให้มากกว่า 0`,
+        `The price of "${item.name || "Unnamed"}" must be more than 0`
+      );
     }
     const uniqueUsers = Array.from(new Set(item.assignedUserIds));
     if (uniqueUsers.length === 0) {
-      throw new Error(`เลือกคนหาร "${item.name || "ไม่มีชื่อ"}" อย่างน้อย 1 คน`);
+      throw new LocalizedError(
+        `เลือกคนหาร "${item.name || "ไม่มีชื่อ"}" อย่างน้อย 1 คน`,
+        `Pick at least one person for "${item.name || "Unnamed"}"`
+      );
     }
 
     subtotalOriginalCents += amountCents;

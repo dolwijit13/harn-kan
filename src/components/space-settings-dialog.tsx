@@ -6,7 +6,9 @@ import { Check } from "lucide-react";
 import { ModalShell } from "./modal-shell";
 import { ConfirmDialog } from "./confirm-dialog";
 import { useWorkspace } from "./workspace-provider";
+import { useLanguage } from "./language-provider";
 import { SUPPORTED_CURRENCIES } from "@/lib/currencies";
+import { errorText } from "@/lib/i18n";
 import type { GroupDetailDTO, GroupSummaryDTO } from "@/lib/types";
 
 const ACTIVE_GROUP_KEY = "harn-kan:active-group-id";
@@ -18,6 +20,7 @@ export function SpaceSettingsDialog({
   group: GroupSummaryDTO | null;
   onClose: () => void;
 }) {
+  const { language, t } = useLanguage();
   const { me, invalidateWorkspace } = useWorkspace();
   const [name, setName] = useState("");
   const [defaultCurrency, setDefaultCurrency] = useState("THB");
@@ -40,7 +43,7 @@ export function SpaceSettingsDialog({
     queryKey: ["group", group?.id],
     queryFn: async () => {
       const res = await fetch(`/api/groups/${group!.id}`, { cache: "no-store" });
-      if (!res.ok) throw new Error("โหลดสมาชิกไม่สำเร็จ");
+      if (!res.ok) throw new Error(t("โหลดสมาชิกไม่สำเร็จ", "Couldn't load the members"));
       return res.json() as Promise<GroupDetailDTO>;
     },
     enabled: Boolean(group),
@@ -56,7 +59,7 @@ export function SpaceSettingsDialog({
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!name.trim()) {
-      setError("กรุณาใส่ชื่อกลุ่ม");
+      setError(t("กรุณาใส่ชื่อกลุ่ม", "Enter a group name"));
       return;
     }
     setSaving(true);
@@ -73,13 +76,13 @@ export function SpaceSettingsDialog({
       });
       if (!res.ok) {
         const body = (await res.json().catch(() => ({}))) as { error?: string };
-        throw new Error(body.error ?? "บันทึกไม่สำเร็จ");
+        throw new Error(body.error ?? t("บันทึกไม่สำเร็จ", "Couldn't save"));
       }
       await invalidateWorkspace();
       setSaved(true);
       setTimeout(() => setSaved(false), 1800);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "บันทึกไม่สำเร็จ");
+      setError(errorText(err, language));
     } finally {
       setSaving(false);
     }
@@ -106,7 +109,7 @@ export function SpaceSettingsDialog({
 
       if (!res.ok) {
         const body = (await res.json().catch(() => ({}))) as { error?: string };
-        throw new Error(body.error ?? "ดำเนินการไม่สำเร็จ");
+        throw new Error(body.error ?? t("ดำเนินการไม่สำเร็จ", "That didn't work. Try again"));
       }
 
       cleanupActiveSelection();
@@ -114,7 +117,7 @@ export function SpaceSettingsDialog({
       onClose();
       await invalidateWorkspace();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "ดำเนินการไม่สำเร็จ");
+      setError(errorText(err, language));
       setConfirmMode(null);
     } finally {
       setActionLoading(false);
@@ -123,12 +126,12 @@ export function SpaceSettingsDialog({
 
   return (
     <>
-      <ModalShell open={Boolean(group)} onClose={onClose} title="ตั้งค่ากลุ่ม">
+      <ModalShell open={Boolean(group)} onClose={onClose} title={t("ตั้งค่ากลุ่ม", "Group settings")}>
         <div className="space-y-6 pb-2">
           <form onSubmit={handleSave} className="space-y-4">
             <div>
               <label htmlFor="space-name" className="hk-label">
-                ชื่อกลุ่ม
+                {t("ชื่อกลุ่ม", "Group name")}
               </label>
               <input
                 id="space-name"
@@ -142,7 +145,7 @@ export function SpaceSettingsDialog({
             </div>
             <div>
               <label htmlFor="space-currency" className="hk-label">
-                สกุลเงินของกลุ่ม
+                {t("สกุลเงินของกลุ่ม", "Group currency")}
               </label>
               <select
                 id="space-currency"
@@ -152,7 +155,7 @@ export function SpaceSettingsDialog({
               >
                 {SUPPORTED_CURRENCIES.map((c) => (
                   <option key={c.code} value={c.code}>
-                    {c.code} {c.name}
+                    {c.code} {c.name[language]}
                   </option>
                 ))}
               </select>
@@ -166,12 +169,18 @@ export function SpaceSettingsDialog({
 
             <button type="submit" disabled={saving} className="hk-btn hk-btn-primary w-full">
               {saved && <Check className="h-4 w-4" />}
-              {saving ? "กำลังบันทึก..." : saved ? "บันทึกแล้ว" : "บันทึก"}
+              {saving
+                ? t("กำลังบันทึก...", "Saving...")
+                : saved
+                  ? t("บันทึกแล้ว", "Saved")
+                  : t("บันทึก", "Save")}
             </button>
           </form>
 
           <section>
-            <h3 className="text-[15px] font-semibold text-ink">สมาชิก {memberCount} คน</h3>
+            <h3 className="text-[15px] font-semibold text-ink">
+              {t(`สมาชิก ${memberCount} คน`, `Members (${memberCount})`)}
+            </h3>
             {detailQuery.isLoading ? (
               <div className="mt-2 h-12 animate-pulse rounded-xl bg-surface-muted" />
             ) : (
@@ -181,12 +190,14 @@ export function SpaceSettingsDialog({
                     <div className="min-w-0">
                       <p className="truncate text-[15px]">
                         {m.name ?? m.email}
-                        {m.id === me?.id ? " (คุณ)" : ""}
+                        {m.id === me?.id ? t(" (คุณ)", " (you)") : ""}
                       </p>
                       <p className="truncate text-[13px] text-ink-muted">{m.email}</p>
                     </div>
                     {m.role === "owner" && (
-                      <span className="shrink-0 text-[13px] text-ink-muted">เจ้าของ</span>
+                      <span className="shrink-0 text-[13px] text-ink-muted">
+                        {t("เจ้าของ", "Owner")}
+                      </span>
                     )}
                   </li>
                 ))}
@@ -201,7 +212,7 @@ export function SpaceSettingsDialog({
                 onClick={() => setConfirmMode("leave")}
                 className="hk-btn hk-btn-plain w-full"
               >
-                ออกจากกลุ่ม
+                {t("ออกจากกลุ่ม", "Leave group")}
               </button>
             )}
             {canDelete && (
@@ -210,7 +221,7 @@ export function SpaceSettingsDialog({
                 onClick={() => setConfirmMode("delete")}
                 className="hk-btn hk-btn-danger w-full"
               >
-                ลบกลุ่มถาวร
+                {t("ลบกลุ่มถาวร", "Delete group forever")}
               </button>
             )}
           </div>
@@ -219,9 +230,12 @@ export function SpaceSettingsDialog({
 
       <ConfirmDialog
         open={confirmMode === "leave"}
-        title={`ออกจาก "${group.name}"?`}
-        description="คุณจะไม่เห็นรายการในกลุ่มนี้อีก แต่คนอื่นยังใช้ต่อได้ ถ้าคุณเป็นเจ้าของ กลุ่มจะโอนให้สมาชิกคนถัดไป"
-        confirmLabel="ออกจากกลุ่ม"
+        title={t(`ออกจาก "${group.name}"?`, `Leave "${group.name}"?`)}
+        description={t(
+          "คุณจะไม่เห็นรายการในกลุ่มนี้อีก แต่คนอื่นยังใช้ต่อได้ ถ้าคุณเป็นเจ้าของ กลุ่มจะโอนให้สมาชิกคนถัดไป",
+          "You won't see this group's expenses anymore, but the others can keep using it. If you're the owner, the next member becomes the owner."
+        )}
+        confirmLabel={t("ออกจากกลุ่ม", "Leave group")}
         destructive
         loading={actionLoading}
         onConfirm={() => void handleConfirmDanger()}
@@ -230,9 +244,12 @@ export function SpaceSettingsDialog({
 
       <ConfirmDialog
         open={confirmMode === "delete"}
-        title={`ลบ "${group.name}"?`}
-        description="รายการ สลิป คอมเมนต์ และการโอนทั้งหมดในกลุ่มนี้จะหายไป และกู้คืนไม่ได้"
-        confirmLabel="ลบถาวร"
+        title={t(`ลบ "${group.name}"?`, `Delete "${group.name}"?`)}
+        description={t(
+          "รายการ สลิป คอมเมนต์ และการโอนทั้งหมดในกลุ่มนี้จะหายไป และกู้คืนไม่ได้",
+          "All expenses, receipts, comments and transfers in this group will be gone, and you can't get them back."
+        )}
+        confirmLabel={t("ลบถาวร", "Delete forever")}
         destructive
         loading={actionLoading}
         onConfirm={() => void handleConfirmDanger()}

@@ -1,4 +1,5 @@
 import { getTodayDateString, transferLabel } from "./utils";
+import type { PickText } from "./i18n";
 import type { ExpenseDTO, SettlementDTO } from "./types";
 
 export type TimelineItem =
@@ -48,7 +49,8 @@ export function filterSettlements(
     currency?: string;
     search?: string;
     myId?: string;
-  }
+  },
+  t: PickText
 ): SettlementDTO[] {
   if (filters.categoryId) return [];
 
@@ -63,11 +65,11 @@ export function filterSettlements(
     }
     if (query) {
       const haystack = [
-        transferLabel(s, filters.myId),
+        transferLabel(s, filters.myId, t),
         s.fromUserName ?? "",
         s.toUserName ?? "",
         s.note ?? "",
-        "การโอน",
+        t("การโอน", "Transfer"),
       ]
         .join(" ")
         .toLowerCase();

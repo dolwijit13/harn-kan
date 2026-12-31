@@ -2,6 +2,7 @@ import { and, eq } from "drizzle-orm";
 import { getDb } from "@/db";
 import { exchangeRates } from "@/db/schema";
 import { isSupportedCurrency } from "./currencies";
+import { LocalizedError } from "./i18n";
 
 export interface FxRateResult {
   from: string;
@@ -22,7 +23,7 @@ export async function getExchangeRate(
   const to = toRaw.toUpperCase();
 
   if (!isSupportedCurrency(from) || !isSupportedCurrency(to)) {
-    throw new Error("ไม่รองรับสกุลเงินนี้");
+    throw new LocalizedError("ไม่รองรับสกุลเงินนี้", "This currency isn't supported");
   }
   if (!DATE_RE.test(dateRaw)) {
     throw new Error("Invalid date format (expected YYYY-MM-DD).");
@@ -81,7 +82,10 @@ export async function getExchangeRate(
   }
 
   if (!response.ok) {
-    throw new Error("ดึงเรตไม่ได้ตอนนี้ ใส่เรตเองได้");
+    throw new LocalizedError(
+      "ดึงเรตไม่ได้ตอนนี้ ใส่เรตเองได้",
+      "Can't get the rate right now. You can type it in"
+    );
   }
 
   const payload = (await response.json()) as {
@@ -91,7 +95,7 @@ export async function getExchangeRate(
 
   const fetchedRate = payload.rates?.[to];
   if (typeof fetchedRate !== "number" || !Number.isFinite(fetchedRate) || fetchedRate <= 0) {
-    throw new Error(`ไม่มีเรต ${from} เป็น ${to}`);
+    throw new LocalizedError(`ไม่มีเรต ${from} เป็น ${to}`, `There is no ${from} to ${to} rate`);
   }
 
   const rateStr = fetchedRate.toFixed(6);

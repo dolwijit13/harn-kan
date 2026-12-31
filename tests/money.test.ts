@@ -71,7 +71,7 @@ describe("money & multi-currency math", () => {
         ],
         paidByUserId: "me",
       })
-    ).toThrow(/ยอดทั้งหมดคือ/);
+    ).toThrow(/but the total is/);
 
     const pct = calculateSplits({
       baseAmountCents: 200000,

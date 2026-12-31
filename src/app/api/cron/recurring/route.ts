@@ -5,7 +5,7 @@ import { handleApiError, HttpError, jsonNoStore } from "@/lib/security";
 function verifyCronSecret(request: Request): void {
   const configured = process.env.CRON_SECRET;
   if (!configured) {
-    throw new HttpError(503, "CRON_SECRET is not configured");
+    throw new HttpError(503, "ยังไม่ได้ตั้งค่า CRON_SECRET", "CRON_SECRET is not configured");
   }
 
   const authHeader = request.headers.get("authorization") ?? "";
@@ -13,7 +13,7 @@ function verifyCronSecret(request: Request): void {
   const a = Buffer.from(authHeader);
   const b = Buffer.from(expected);
   if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) {
-    throw new HttpError(401, "Unauthorized cron invocation");
+    throw new HttpError(401, "ไม่มีสิทธิ์เรียก cron", "Unauthorized cron invocation");
   }
 }
 

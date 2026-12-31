@@ -4,6 +4,7 @@ import type {
   RecurringParticipant,
   SplitType,
 } from "@/db/schema";
+import type { LocalizedText } from "./i18n";
 
 export interface CategoryDTO {
   id: string;
@@ -119,7 +120,7 @@ export interface ActivityLogDTO {
   action: string;
   entityType: string;
   entityId: string;
-  summary: string;
+  summary: LocalizedText;
   createdAt: string;
 }
 

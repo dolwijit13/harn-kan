@@ -20,7 +20,11 @@ export async function GET(request: Request) {
     const dateRaw = searchParams.get("date") ?? getTodayDateString();
 
     if (!fromRaw || !toRaw) {
-      throw new HttpError(400, "Query parameters 'from' and 'to' are required");
+      throw new HttpError(
+        400,
+        "ต้องระบุ from และ to",
+        "Query parameters 'from' and 'to' are required"
+      );
     }
 
     const from = currencyCodeSchema.parse(fromRaw);
