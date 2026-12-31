@@ -1,6 +1,9 @@
 import type { Metadata, Viewport } from "next";
+import { Noto_Sans_Thai } from "next/font/google";
 import { Providers } from "@/components/providers";
 import "./globals.css";
+
+const notoSansThai = Noto_Sans_Thai({ subsets: ["thai", "latin"], variable: "--font-noto-sans-thai" });
 
 export const metadata: Metadata = {
   title: "หารกัน",
@@ -33,7 +36,7 @@ export default function RootLayout({
   children: React.ReactNode;
 }) {
   return (
-    <html lang="th" suppressHydrationWarning>
+    <html lang="th" className={notoSansThai.variable} suppressHydrationWarning>
       <body className="font-sans antialiased bg-canvas text-ink">
         <Providers>{children}</Providers>
       </body>

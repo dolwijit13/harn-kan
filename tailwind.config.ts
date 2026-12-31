@@ -10,17 +10,7 @@ const config: Config = {
   theme: {
     extend: {
       fontFamily: {
-        sans: [
-          "-apple-system",
-          "BlinkMacSystemFont",
-          '"SF Pro Text"',
-          '"Sukhumvit Set"',
-          '"Noto Sans Thai"',
-          '"Segoe UI"',
-          "Roboto",
-          "system-ui",
-          "sans-serif",
-        ],
+        sans: ["var(--font-noto-sans-thai)", "system-ui", "sans-serif"],
       },
       colors: {
         canvas: "var(--bg-canvas)",
