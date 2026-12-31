@@ -51,7 +51,7 @@ export function SettlementList({ settlements }: { settlements: SettlementDTO[] }
             {t("ยังไม่มีการโอน", "No transfers yet")}
           </p>
           <p className="mt-1 text-sm text-ink-muted">
-            {t("โอนเงินคืนกันแล้ว บันทึกไว้ที่นี่ได้", "When someone pays someone back, record it here")}
+            {t("โอนเงินคืนกันแล้ว บันทึกไว้ที่นี่ได้", "Paid someone back? Record it here")}
           </p>
         </div>
       ) : (
@@ -101,7 +101,7 @@ export function SettlementList({ settlements }: { settlements: SettlementDTO[] }
         }
         description={
           undoing
-            ? `${transferLabel(undoing, me?.id, t)} ${formatMoneyFromDecimal(undoing.amountBase, undoing.currency)} ${t("จะไม่ถูกนับ ยอดค้างจะกลับมาเหมือนเดิม และคนอื่นในกลุ่มจะได้แจ้งเตือน", "won't count anymore. The debt comes back, and the others in the group get a notification")}`
+            ? `${transferLabel(undoing, me?.id, t)} ${formatMoneyFromDecimal(undoing.amountBase, undoing.currency)} ${t("จะไม่ถูกนับ ยอดค้างจะกลับมาเหมือนเดิม และคนอื่นในกลุ่มจะได้แจ้งเตือน", "won't count anymore. The debt comes back, and the group is notified")}`
             : ""
         }
         confirmLabel={

@@ -128,7 +128,7 @@ export default function SettingsPage() {
           setPushError(
             t(
               "ยังไม่ได้อนุญาตแจ้งเตือน เปิดได้ในการตั้งค่าของเครื่อง",
-              "Notifications aren't allowed. You can allow them in your device settings"
+              "Not allowed yet. Turn it on in your device settings"
             )
           );
           return;
@@ -193,7 +193,7 @@ export default function SettingsPage() {
           </div>
           <div className="flex items-center gap-3">
             <label htmlFor="default-currency" className="w-32 shrink-0 text-[15px] leading-snug">
-              {t("สกุลเงินรายการใหม่", "Currency for new expenses")}
+              {t("สกุลเงินรายการใหม่", "Default currency")}
             </label>
             <select
               id="default-currency"
@@ -303,7 +303,7 @@ export default function SettingsPage() {
             <dd className="text-ink-muted">
               {t(
                 "เปิดใน Safari กดแชร์ แล้วเลือก “เพิ่มไปยังหน้าจอโฮม”",
-                "Open in Safari, tap Share, then “Add to Home Screen”"
+                "In Safari, tap Share, then “Add to Home Screen”"
               )}
             </dd>
           </div>
@@ -312,7 +312,7 @@ export default function SettingsPage() {
             <dd className="text-ink-muted">
               {t(
                 "เปิดใน Chrome กด ⋮ แล้วเลือก “ติดตั้งแอป”",
-                "Open in Chrome, tap ⋮, then “Install app”"
+                "In Chrome, tap ⋮, then “Install app”"
               )}
             </dd>
           </div>
