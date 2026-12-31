@@ -1,6 +1,7 @@
 import type { QueryClient, QueryKey } from "@tanstack/react-query";
 
-const CACHE_PREFIX = "harngan:swr-cache:v2:";
+const CACHE_NAMESPACE = "harngan:swr-cache:";
+const CACHE_PREFIX = `${CACHE_NAMESPACE}v3:`;
 const ALLOWED_ROOT_KEYS = new Set([
   "me",
   "groups",
@@ -102,7 +103,7 @@ export function clearAllPersistedCaches(): void {
     const keysToRemove: string[] = [];
     for (let i = 0; i < window.localStorage.length; i++) {
       const k = window.localStorage.key(i);
-      if (k && k.startsWith(CACHE_PREFIX)) {
+      if (k && k.startsWith(CACHE_NAMESPACE)) {
         keysToRemove.push(k);
       }
     }
