@@ -60,3 +60,75 @@
   -ms-overflow-style: none;
   scrollbar-width: none;
 }
+
+/* Fast GPU-accelerated bottom-sheet / modal transitions */
+@keyframes hk-backdrop-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes hk-backdrop-out {
+  from { opacity: 1; }
+  to { opacity: 0; }
+}
+@keyframes hk-sheet-in {
+  from {
+    opacity: 0.6;
+    transform: translate3d(0, 100%, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+@keyframes hk-sheet-out {
+  from {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+  to {
+    opacity: 0;
+    transform: translate3d(0, 100%, 0);
+  }
+}
+@keyframes hk-dialog-in {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 14px, 0) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+@keyframes hk-dialog-out {
+  from {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translate3d(0, 10px, 0) scale(0.98);
+  }
+}
+
+.hk-backdrop-enter {
+  animation: hk-backdrop-in 150ms ease-out forwards;
+}
+.hk-backdrop-exit {
+  animation: hk-backdrop-out 150ms ease-in forwards;
+}
+.hk-sheet-enter {
+  animation: hk-sheet-in 190ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+.hk-sheet-exit {
+  animation: hk-sheet-out 160ms ease-in forwards;
+}
+
+@media (min-width: 640px) {
+  .hk-sheet-enter {
+    animation: hk-dialog-in 170ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  }
+  .hk-sheet-exit {
+    animation: hk-dialog-out 140ms ease-in forwards;
+  }
+}

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { X } from "lucide-react";
 
 export function ModalShell({
@@ -16,8 +16,27 @@ export function ModalShell({
   children: React.ReactNode;
   wide?: boolean;
 }) {
+  const [rendered, setRendered] = useState(open);
+  const [closing, setClosing] = useState(false);
+
   useEffect(() => {
-    if (!open) return;
+    if (open) {
+      setRendered(true);
+      setClosing(false);
+      return;
+    }
+    if (rendered) {
+      setClosing(true);
+      const timer = setTimeout(() => {
+        setRendered(false);
+        setClosing(false);
+      }, 160);
+      return () => clearTimeout(timer);
+    }
+  }, [open, rendered]);
+
+  useEffect(() => {
+    if (!rendered) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") onClose();
     };
@@ -27,9 +46,9 @@ export function ModalShell({
       document.body.style.overflow = "";
       window.removeEventListener("keydown", onKey);
     };
-  }, [open, onClose]);
+  }, [rendered, onClose]);
 
-  if (!open) return null;
+  if (!rendered) return null;
 
   return (
     <div
@@ -39,14 +58,17 @@ export function ModalShell({
       aria-label={title}
     >
       <div
-        className="fixed inset-0 bg-black/40"
+        className={`fixed inset-0 bg-black/40 ${closing ? "hk-backdrop-exit" : "hk-backdrop-enter"}`}
         onClick={onClose}
         aria-hidden="true"
       />
       <div
-        className={`relative z-10 w-full ${wide ? "sm:max-w-lg" : "sm:max-w-md"} max-h-[92vh] overflow-y-auto rounded-t-2xl sm:rounded-2xl border border-line bg-surface shadow-lg`}
+        className={`relative z-10 w-full ${wide ? "sm:max-w-lg" : "sm:max-w-md"} max-h-[92vh] overflow-y-auto rounded-t-2xl sm:rounded-2xl border border-line bg-surface shadow-lg will-change-transform ${closing ? "hk-sheet-exit" : "hk-sheet-enter"}`}
       >
-        <div className="sticky top-0 z-10 flex items-center justify-between border-b border-line bg-surface px-5 py-3.5">
+        <div className="flex justify-center pt-2 sm:hidden">
+          <div className="h-1 w-10 rounded-full bg-line" />
+        </div>
+        <div className="sticky top-0 z-10 flex items-center justify-between border-b border-line bg-surface px-5 py-3">
           <h2 className="text-base font-semibold text-ink">{title}</h2>
           <button
             type="button"

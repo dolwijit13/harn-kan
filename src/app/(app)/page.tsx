@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
-import { ArrowRight, Check, Copy, HandCoins, Plus } from "lucide-react";
+import { Check, Copy, HandCoins, Plus } from "lucide-react";
 import { useWorkspace } from "@/components/workspace-provider";
 import { ExpenseList } from "@/components/expense-list";
 import { formatMoneyFromCents, formatMoneyFromDecimal } from "@/lib/currencies";
@@ -68,7 +68,7 @@ export default function HomePage() {
     setTimeout(() => setCopied(false), 2000);
   };
 
-  if (loadingGroups || loadingGroupDetail) {
+  if (!activeGroup && (loadingGroups || loadingGroupDetail)) {
     return (
       <div className="space-y-4 animate-pulse">
         <div className="h-36 rounded-2xl bg-surface-muted" />
@@ -251,9 +251,9 @@ export default function HomePage() {
       )}
 
       {/* Current Month Snapshot */}
-      <section className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+      <section className="grid grid-cols-2 gap-3">
         <div className="rounded-2xl border border-line bg-surface p-4">
-          <p className="text-xs text-ink-muted">{formatMonthLabel(currentMonth)} Total</p>
+          <p className="text-xs text-ink-muted">ยอดรวม · {formatMonthLabel(currentMonth)}</p>
           <p className="mt-1 text-lg font-bold tabular-nums text-ink">
             {analyticsQuery.data
               ? formatMoneyFromDecimal(analyticsQuery.data.totalHouseholdAmount, baseCurrency)
@@ -261,23 +261,13 @@ export default function HomePage() {
           </p>
         </div>
         <div className="rounded-2xl border border-line bg-surface p-4">
-          <p className="text-xs text-ink-muted">My Share</p>
+          <p className="text-xs text-ink-muted">ส่วนของคุณ</p>
           <p className="mt-1 text-lg font-bold tabular-nums text-brand">
             {analyticsQuery.data
               ? formatMoneyFromDecimal(analyticsQuery.data.myShareAmount, baseCurrency)
               : "—"}
           </p>
         </div>
-        <Link
-          href="/analytics"
-          className="col-span-2 flex items-center justify-between rounded-2xl border border-line bg-surface p-4 hover:bg-surface-muted/60 transition-colors sm:col-span-1"
-        >
-          <div>
-            <p className="text-xs text-ink-muted">Monthly Charts</p>
-            <p className="mt-1 text-sm font-semibold text-ink">View Analytics</p>
-          </div>
-          <ArrowRight className="h-4 w-4 text-brand" />
-        </Link>
       </section>
 
       {/* Recent Expenses */}

@@ -29,11 +29,11 @@ export default async function LoginPage({
     <main className="flex min-h-screen flex-col items-center justify-center bg-canvas px-4 py-12">
       <div className="w-full max-w-sm space-y-6 rounded-2xl border border-line bg-surface p-7">
         <div className="space-y-2 text-center">
-          <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-brand text-base font-bold text-white">
-            HK
+          <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-brand text-lg font-bold text-white">
+            ห
           </div>
           <h1 className="text-xl font-bold tracking-tight text-ink">
-            Harn-Kan (หารกัน)
+            หารกัน
           </h1>
           <p className="text-sm text-ink-muted">
             Split shared expenses effortlessly with your partner on iOS, Android, and Web.

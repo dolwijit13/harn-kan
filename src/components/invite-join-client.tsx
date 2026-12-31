@@ -40,13 +40,13 @@ export function InviteJoinClient({ code }: { code: string }) {
   return (
     <main className="flex min-h-screen items-center justify-center bg-canvas px-4">
       <div className="w-full max-w-sm rounded-2xl border border-line bg-surface p-7 text-center space-y-4">
-        <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-brand text-base font-bold text-white">
-          HK
+        <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-brand text-lg font-bold text-white">
+          ห
         </div>
         <div>
           <h1 className="text-lg font-bold text-ink">Join Shared Space</h1>
           <p className="mt-1 text-sm text-ink-muted">
-            You&apos;ve been invited to split expenses together on Harn-Kan.
+            You&apos;ve been invited to split expenses together on หารกัน.
           </p>
         </div>
 

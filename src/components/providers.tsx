@@ -10,9 +10,11 @@ export function Providers({ children }: { children: React.ReactNode }) {
       new QueryClient({
         defaultOptions: {
           queries: {
-            staleTime: 60_000,
-            gcTime: 10 * 60_000,
-            refetchOnWindowFocus: false,
+            // Short staleTime enables true SWR: show cached data at 0ms, then refresh in background.
+            staleTime: 5_000,
+            gcTime: 30 * 60_000,
+            refetchOnMount: true,
+            refetchOnWindowFocus: true,
             retry: 1,
           },
         },

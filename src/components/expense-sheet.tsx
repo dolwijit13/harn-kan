@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import {
-  Calendar,
+  ChevronDown,
   FileText,
   ImagePlus,
   Plus,
@@ -26,7 +26,7 @@ import {
   convertToBaseCents,
   decimalToCents,
 } from "@/lib/money";
-import { formatDisplayDate, getTodayDateString } from "@/lib/utils";
+import { getTodayDateString } from "@/lib/utils";
 import type { SplitType } from "@/db/schema";
 
 const ADVANCED_SPLIT_MODES: Array<{ value: SplitType; label: string }> = [
@@ -57,7 +57,6 @@ export function ExpenseSheet() {
   const members = useMemo(() => activeGroup?.members ?? [], [activeGroup]);
   const categories = useMemo(() => activeGroup?.categories ?? [], [activeGroup]);
   const baseCurrency = activeGroup?.defaultCurrency ?? "THB";
-  const today = getTodayDateString();
 
   const [description, setDescription] = useState("");
   const [originalAmount, setOriginalAmount] = useState("");
@@ -69,8 +68,8 @@ export function ExpenseSheet() {
   const [splitType, setSplitType] = useState<SplitType>("equal");
   const [showCustomSplit, setShowCustomSplit] = useState(false);
   const [categoryId, setCategoryId] = useState("");
-  const [expenseDate, setExpenseDate] = useState(today);
-  const [showDatePicker, setShowDatePicker] = useState(false);
+  const [showCategoryPicker, setShowCategoryPicker] = useState(false);
+  const [expenseDate, setExpenseDate] = useState(getTodayDateString());
   const [note, setNote] = useState("");
   const [showNoteInput, setShowNoteInput] = useState(false);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
@@ -86,9 +85,12 @@ export function ExpenseSheet() {
     if (!expenseSheetOpen || !activeGroup || !me) return;
     setError(null);
     setReceiptFile(null);
+    setShowCategoryPicker(false);
 
     const allMemberIds = members.map((m) => m.id);
     const currentToday = getTodayDateString();
+    const defaultOtherCat =
+      categories.find((c) => c.slug === "other") ?? categories[0];
 
     if (editingExpense) {
       setDescription(editingExpense.description);
@@ -105,7 +107,6 @@ export function ExpenseSheet() {
       );
       setCategoryId(editingExpense.categoryId);
       setExpenseDate(editingExpense.expenseDate);
-      setShowDatePicker(editingExpense.expenseDate !== currentToday);
       setNote(editingExpense.note ?? "");
       setShowNoteInput(Boolean(editingExpense.note));
       const splitUserIds = editingExpense.splits.map((s) => s.userId);
@@ -151,9 +152,8 @@ export function ExpenseSheet() {
       setPaidBy(me.id);
       setSplitType("equal");
       setShowCustomSplit(false);
-      setCategoryId(categories[0]?.id ?? "");
+      setCategoryId(defaultOtherCat?.id ?? "");
       setExpenseDate(currentToday);
-      setShowDatePicker(false);
       setNote("");
       setShowNoteInput(false);
       setSelectedIds(allMemberIds);
@@ -332,7 +332,6 @@ export function ExpenseSheet() {
     return found?.name?.split(" ")[0] ?? found?.email ?? "สมาชิก";
   };
 
-  // Concise 1-line summary for default Equal / Full-Owed modes.
   const quickSummaryText = useMemo(() => {
     if (!preview?.splits || preview.splits.length === 0) return null;
     if (splitType === "equal") {
@@ -340,11 +339,11 @@ export function ExpenseSheet() {
       const perPerson = preview.splits[0].owedCents;
       return count === 1
         ? `ลงเต็ม ${formatMoneyFromCents(perPerson, baseCurrency)}`
-        : `คนละ ${formatMoneyFromCents(perPerson, baseCurrency)} (${count} คน)`;
+        : `คนละ ${formatMoneyFromCents(perPerson, baseCurrency)}`;
     }
     if (splitType === "full_owed") {
       const target = preview.splits[0];
-      return `${shortMemberName(target.userId)}ค้างเต็ม ${formatMoneyFromCents(target.owedCents, baseCurrency)}`;
+      return `${shortMemberName(target.userId)}ค้าง ${formatMoneyFromCents(target.owedCents, baseCurrency)}`;
     }
     return null;
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -359,10 +358,19 @@ export function ExpenseSheet() {
       setError("กรุณาใส่ชื่อรายการ");
       return;
     }
-    if (!categoryId) {
-      setError("กรุณาเลือกหมวดหมู่");
+
+    const effectiveCategoryId =
+      categoryId ||
+      categories.find((c) => c.slug === "other")?.id ||
+      categories[0]?.id ||
+      "";
+    if (!effectiveCategoryId) {
+      setError("ไม่พบหมวดหมู่ กรุณาลองใหม่อีกครั้ง");
       return;
     }
+
+    // Always stamp today's date automatically for new expenses.
+    const finalDate = editingExpense ? expenseDate : getTodayDateString();
 
     let finalOriginalAmount: string;
     let activeParticipants: Array<{ userId: string; value?: string }>;
@@ -436,8 +444,8 @@ export function ExpenseSheet() {
         exchangeRate: originalCurrency === baseCurrency ? "1.000000" : exchangeRate,
         paidBy,
         splitType,
-        categoryId,
-        expenseDate,
+        categoryId: effectiveCategoryId,
+        expenseDate: finalDate,
         note: note.trim() || null,
         participants: activeParticipants,
         itemizedData: itemizedPayload,
@@ -482,6 +490,12 @@ export function ExpenseSheet() {
     }
   };
 
+  const selectedCategory =
+    categories.find((c) => c.id === categoryId) ??
+    categories.find((c) => c.slug === "other") ??
+    categories[0] ??
+    null;
+
   const currencyInfo = getCurrencyInfo(originalCurrency);
   const displayCents = splitType === "itemized" ? (preview?.origTotalCents ?? 0) : 0;
   const ctaAmountText =
@@ -497,7 +511,72 @@ export function ExpenseSheet() {
       wide
     >
       <form onSubmit={handleSubmit} className="space-y-4">
-        {/* 1. Amount Hero + Currency Pill */}
+        {/* 1. Category Icon Button + Description (single row) */}
+        <div className="space-y-2">
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setShowCategoryPicker((v) => !v)}
+              className="flex h-11 shrink-0 items-center gap-1 rounded-xl border border-line bg-surface-muted pl-2 pr-1.5 hover:border-brand transition-colors"
+              aria-label={`หมวดหมู่: ${selectedCategory?.nameTh ?? "อื่นๆ"}`}
+              aria-expanded={showCategoryPicker}
+            >
+              <span
+                className="flex h-7 w-7 items-center justify-center rounded-lg text-white"
+                style={{ backgroundColor: selectedCategory?.color ?? "#78716C" }}
+              >
+                <CategoryIcon name={selectedCategory?.icon ?? "Receipt"} className="h-4 w-4" />
+              </span>
+              <ChevronDown
+                className={`h-3.5 w-3.5 text-ink-muted transition-transform ${showCategoryPicker ? "rotate-180" : ""}`}
+              />
+            </button>
+
+            <input
+              type="text"
+              placeholder="ค่าอะไร? เช่น ข้าวเย็น, กาแฟ"
+              value={description}
+              onChange={(e) => setDescription(e.target.value)}
+              maxLength={120}
+              className="h-11 flex-1 min-w-0 rounded-xl border border-line bg-surface px-3.5 text-sm text-ink placeholder:text-ink-muted/70 focus:border-brand focus:outline-none"
+              autoFocus={!editingExpense}
+              required
+            />
+          </div>
+
+          {showCategoryPicker && (
+            <div className="grid grid-cols-3 gap-1.5 rounded-2xl border border-line bg-surface-muted/60 p-2 sm:grid-cols-4">
+              {categories.map((cat) => {
+                const active = cat.id === selectedCategory?.id;
+                return (
+                  <button
+                    key={cat.id}
+                    type="button"
+                    onClick={() => {
+                      setCategoryId(cat.id);
+                      setShowCategoryPicker(false);
+                    }}
+                    className={`flex flex-col items-center gap-1 rounded-xl border px-1.5 py-2 text-[11px] font-medium transition-colors ${
+                      active
+                        ? "border-brand bg-brand-soft text-brand"
+                        : "border-transparent bg-surface text-ink-muted hover:text-ink"
+                    }`}
+                  >
+                    <span
+                      className="flex h-7 w-7 items-center justify-center rounded-lg text-white"
+                      style={{ backgroundColor: cat.color }}
+                    >
+                      <CategoryIcon name={cat.icon} className="h-3.5 w-3.5" />
+                    </span>
+                    <span className="truncate max-w-full">{cat.nameTh}</span>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+        </div>
+
+        {/* 2. Amount + Currency Pill */}
         <div className="space-y-2">
           <div className="flex items-center gap-2 rounded-2xl border border-line bg-surface-muted/60 px-3 py-2.5 focus-within:border-brand">
             <select
@@ -529,14 +608,12 @@ export function ExpenseSheet() {
                   value={originalAmount}
                   onChange={(e) => setOriginalAmount(e.target.value)}
                   className="w-full bg-transparent text-right text-3xl font-bold tabular-nums text-ink placeholder:text-ink-muted/40 focus:outline-none"
-                  autoFocus={!editingExpense}
                   required
                 />
               </div>
             )}
           </div>
 
-          {/* Compact 1-line FX strip (only when foreign currency) */}
           {originalCurrency !== baseCurrency && (
             <div className="flex flex-wrap items-center justify-between gap-2 px-1 text-xs text-ink-muted">
               <div className="flex items-center gap-1.5">
@@ -571,40 +648,6 @@ export function ExpenseSheet() {
               </span>
             </div>
           )}
-        </div>
-
-        {/* 2. Description + Single-Row Category Strip */}
-        <div className="space-y-2.5">
-          <input
-            type="text"
-            placeholder="ค่าอะไร? เช่น ข้าวเย็น, กาแฟ, BTS"
-            value={description}
-            onChange={(e) => setDescription(e.target.value)}
-            maxLength={120}
-            className="w-full rounded-xl border border-line bg-surface px-3.5 py-2.5 text-sm text-ink placeholder:text-ink-muted/70 focus:border-brand focus:outline-none"
-            required
-          />
-
-          <div className="flex gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
-            {categories.map((cat) => {
-              const active = cat.id === categoryId;
-              return (
-                <button
-                  key={cat.id}
-                  type="button"
-                  onClick={() => setCategoryId(cat.id)}
-                  className={`inline-flex shrink-0 items-center gap-1 rounded-full border px-2.5 py-1.5 text-xs font-medium transition-colors ${
-                    active
-                      ? "border-brand bg-brand-soft text-brand"
-                      : "border-line bg-surface text-ink-muted hover:text-ink"
-                  }`}
-                >
-                  <CategoryIcon name={cat.icon} className="h-3.5 w-3.5" />
-                  <span>{cat.nameTh}</span>
-                </button>
-              );
-            })}
-          </div>
         </div>
 
         {/* 3. Simple Payer + Couple-First Quick Split */}
@@ -675,12 +718,10 @@ export function ExpenseSheet() {
             </div>
           </div>
 
-          {/* 1-line summary when using quick split */}
           {!showCustomSplit && quickSummaryText && (
             <p className="text-center text-xs font-medium text-brand">{quickSummaryText}</p>
           )}
 
-          {/* Progressive Disclosure: Advanced Split Modes */}
           {showCustomSplit && (
             <div className="space-y-2.5 border-t border-line pt-2.5">
               <div className="grid grid-cols-5 gap-1 rounded-xl bg-surface-muted p-0.5">
@@ -886,22 +927,9 @@ export function ExpenseSheet() {
           )}
         </div>
 
-        {/* 4. Compact Optional Toolbar (Date, Receipt, Note) */}
+        {/* 4. Optional Receipt & Note (Date is auto-stamped on Add; editable only on Edit) */}
         <div className="space-y-2">
           <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              onClick={() => setShowDatePicker((v) => !v)}
-              className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium transition-colors ${
-                expenseDate !== today || showDatePicker
-                  ? "border-brand bg-brand-soft text-brand"
-                  : "border-line bg-surface text-ink-muted hover:text-ink"
-              }`}
-            >
-              <Calendar className="h-3.5 w-3.5" />
-              {expenseDate === today ? "วันนี้" : formatDisplayDate(expenseDate)}
-            </button>
-
             <label
               className={`inline-flex cursor-pointer items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium transition-colors ${
                 receiptFile
@@ -910,7 +938,7 @@ export function ExpenseSheet() {
               }`}
             >
               <ImagePlus className="h-3.5 w-3.5" />
-              <span className="max-w-[110px] truncate">
+              <span className="max-w-[130px] truncate">
                 {receiptFile ? receiptFile.name : "แนบสลิป"}
               </span>
               <input
@@ -935,12 +963,13 @@ export function ExpenseSheet() {
             </button>
           </div>
 
-          {showDatePicker && (
+          {editingExpense && (
             <input
               type="date"
               value={expenseDate}
               onChange={(e) => setExpenseDate(e.target.value)}
               className="w-full rounded-xl border border-line bg-surface px-3 py-2 text-xs text-ink focus:border-brand focus:outline-none"
+              aria-label="วันที่"
               required
             />
           )}
@@ -967,7 +996,7 @@ export function ExpenseSheet() {
         <button
           type="submit"
           disabled={submitting}
-          className="w-full rounded-2xl bg-brand py-3 text-sm font-bold text-white hover:bg-brand-hover transition-colors disabled:opacity-60 tabular-nums"
+          className="w-full rounded-2xl bg-brand py-3 text-sm font-bold text-white hover:bg-brand-hover active:scale-[0.99] transition disabled:opacity-60 tabular-nums"
         >
           {submitting
             ? "กำลังบันทึก..."

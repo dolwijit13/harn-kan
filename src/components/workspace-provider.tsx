@@ -5,10 +5,15 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useState,
 } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  hydrateUserCache,
+  subscribeCachePersistence,
+} from "@/lib/query-cache";
 import type { ExpenseDTO, GroupDetailDTO, GroupSummaryDTO, MeDTO } from "@/lib/types";
 
 interface WorkspaceContextValue {
@@ -47,21 +52,14 @@ async function fetchJson<T>(url: string): Promise<T> {
 
 export function WorkspaceProvider({
   initialUser,
-  initialGroups = [],
-  initialGroupDetail = null,
-  initialHydratedAt,
   children,
 }: {
   initialUser: MeDTO;
-  initialGroups?: GroupSummaryDTO[];
-  initialGroupDetail?: GroupDetailDTO | null;
-  initialHydratedAt?: number;
   children: React.ReactNode;
 }) {
   const queryClient = useQueryClient();
-  const [selectedGroupId, setSelectedGroupId] = useState<string | null>(
-    initialGroupDetail?.id ?? initialGroups[0]?.id ?? null
-  );
+  const [cacheHydrated, setCacheHydrated] = useState(false);
+  const [selectedGroupId, setSelectedGroupId] = useState<string | null>(null);
   const [expenseSheetOpen, setExpenseSheetOpen] = useState(false);
   const [editingExpense, setEditingExpense] = useState<ExpenseDTO | null>(null);
   const [settleSheetOpen, setSettleSheetOpen] = useState(false);
@@ -71,18 +69,29 @@ export function WorkspaceProvider({
     amount: string;
   } | null>(null);
 
+  // Hydrate client SWR cache synchronously before first paint after mount.
+  useLayoutEffect(() => {
+    hydrateUserCache(queryClient, initialUser.id);
+    const saved = window.localStorage.getItem(ACTIVE_GROUP_KEY);
+    if (saved) setSelectedGroupId(saved);
+    setCacheHydrated(true);
+
+    const unsubscribe = subscribeCachePersistence(queryClient, initialUser.id);
+    return unsubscribe;
+  }, [queryClient, initialUser.id]);
+
   const meQuery = useQuery({
     queryKey: ["me"],
     queryFn: () => fetchJson<MeDTO>("/api/me"),
     initialData: initialUser,
-    initialDataUpdatedAt: initialHydratedAt,
+    initialDataUpdatedAt: 1,
+    staleTime: 0,
   });
 
   const groupsQuery = useQuery({
     queryKey: ["groups"],
     queryFn: () => fetchJson<{ groups: GroupSummaryDTO[] }>("/api/groups"),
-    initialData: initialGroups.length > 0 ? { groups: initialGroups } : undefined,
-    initialDataUpdatedAt: initialGroups.length > 0 ? initialHydratedAt : undefined,
+    enabled: cacheHydrated,
   });
 
   const groups = useMemo(() => groupsQuery.data?.groups ?? [], [groupsQuery.data]);
@@ -109,21 +118,14 @@ export function WorkspaceProvider({
   const setActiveGroupId = useCallback((id: string) => {
     setSelectedGroupId(id);
     if (typeof window !== "undefined") {
-      // Non-sensitive UI preference only (never auth tokens).
       window.localStorage.setItem(ACTIVE_GROUP_KEY, id);
     }
   }, []);
 
-  const hasMatchingInitialDetail = Boolean(
-    initialGroupDetail && activeGroupId && initialGroupDetail.id === activeGroupId
-  );
-
   const groupDetailQuery = useQuery({
     queryKey: ["group", activeGroupId],
     queryFn: () => fetchJson<GroupDetailDTO>(`/api/groups/${activeGroupId}`),
-    enabled: Boolean(activeGroupId),
-    initialData: hasMatchingInitialDetail ? initialGroupDetail! : undefined,
-    initialDataUpdatedAt: hasMatchingInitialDetail ? initialHydratedAt : undefined,
+    enabled: cacheHydrated && Boolean(activeGroupId),
   });
 
   const invalidateWorkspace = useCallback(async () => {
@@ -134,6 +136,7 @@ export function WorkspaceProvider({
       queryClient.invalidateQueries({ queryKey: ["expenses"] }),
       queryClient.invalidateQueries({ queryKey: ["settlements"] }),
       queryClient.invalidateQueries({ queryKey: ["analytics"] }),
+      queryClient.invalidateQueries({ queryKey: ["activity"] }),
     ]);
   }, [queryClient]);
 
@@ -179,8 +182,9 @@ export function WorkspaceProvider({
         groups,
         activeGroupId,
         activeGroup: groupDetailQuery.data ?? null,
-        loadingGroups: groupsQuery.isLoading,
-        loadingGroupDetail: groupDetailQuery.isLoading,
+        loadingGroups: !cacheHydrated || (groupsQuery.isLoading && groups.length === 0),
+        loadingGroupDetail:
+          !cacheHydrated || (groupDetailQuery.isLoading && !groupDetailQuery.data),
         errorMessage,
         setActiveGroupId,
         openAddExpense,

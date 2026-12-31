@@ -33,11 +33,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         <div className="mx-auto flex h-14 max-w-4xl items-center justify-between gap-3 px-4">
           <div className="flex items-center gap-3 min-w-0">
             <Link href="/" className="flex items-center gap-2 shrink-0">
-              <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-brand text-xs font-bold text-white">
-                HK
+              <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-brand text-sm font-bold text-white">
+                ห
               </span>
               <span className="hidden text-sm font-bold tracking-tight sm:inline">
-                Harn-Kan
+                หารกัน
               </span>
             </Link>
 
@@ -92,7 +92,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               type="button"
               onClick={openAddExpense}
               disabled={!activeGroup}
-              className="ml-2 inline-flex items-center gap-1.5 rounded-xl bg-brand px-3.5 py-2 text-xs font-semibold text-white hover:bg-brand-hover transition-colors disabled:opacity-50"
+              className="ml-2 inline-flex items-center gap-1.5 rounded-xl bg-brand px-3.5 py-2 text-xs font-semibold text-white hover:bg-brand-hover active:scale-95 transition disabled:opacity-50"
             >
               <Plus className="h-4 w-4" />
               Add Expense
@@ -143,7 +143,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               onClick={openAddExpense}
               disabled={!activeGroup}
               aria-label="Add Expense"
-              className="flex h-12 w-12 -translate-y-2 items-center justify-center rounded-2xl bg-brand text-white shadow-md hover:bg-brand-hover transition-colors disabled:opacity-50"
+              className="flex h-12 w-12 -translate-y-2 items-center justify-center rounded-2xl bg-brand text-white shadow-md hover:bg-brand-hover active:scale-95 transition disabled:opacity-50"
             >
               <Plus className="h-6 w-6" />
             </button>

@@ -3,12 +3,12 @@ import { Providers } from "@/components/providers";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "Harn-Kan — หารกัน",
+  title: "หารกัน",
   description: "Couple-first multi-currency expense splitting and monthly analytics.",
   appleWebApp: {
     capable: true,
     statusBarStyle: "default",
-    title: "Harn-Kan",
+    title: "หารกัน",
   },
   icons: {
     icon: "/icons/icon-192.png",

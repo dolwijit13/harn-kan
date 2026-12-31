@@ -2,8 +2,8 @@ import type { MetadataRoute } from "next";
 
 export default function manifest(): MetadataRoute.Manifest {
   return {
-    name: "Harn-Kan — หารกัน",
-    short_name: "Harn-Kan",
+    name: "หารกัน",
+    short_name: "หารกัน",
     description: "Couple-first multi-currency expense splitting with monthly analytics",
     start_url: "/",
     display: "standalone",

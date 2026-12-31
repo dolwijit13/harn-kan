@@ -7,6 +7,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { Bell, Check, LogOut, Smartphone } from "lucide-react";
 import { useWorkspace } from "@/components/workspace-provider";
 import { SUPPORTED_CURRENCIES } from "@/lib/currencies";
+import { clearAllPersistedCaches } from "@/lib/query-cache";
 
 function urlBase64ToUint8Array(base64String: string): Uint8Array<ArrayBuffer> {
   const padding = "=".repeat((4 - (base64String.length % 4)) % 4);
@@ -82,6 +83,14 @@ export default function SettingsPage() {
         const body = (await res.json().catch(() => ({}))) as { error?: string };
         throw new Error(body.error ?? "Failed to save settings");
       }
+      const updated = (await res.json()) as {
+        id: string;
+        name: string | null;
+        email: string;
+        image: string | null;
+        defaultCurrency: string;
+      };
+      queryClient.setQueryData(["me"], updated);
       await invalidateWorkspace();
       setSaved(true);
       setTimeout(() => setSaved(false), 2000);
@@ -140,6 +149,7 @@ export default function SettingsPage() {
 
   const handleSignOut = async () => {
     queryClient.clear();
+    clearAllPersistedCaches();
     if (typeof window !== "undefined") {
       window.localStorage.removeItem("harn-kan:active-group-id");
     }
@@ -158,15 +168,21 @@ export default function SettingsPage() {
         <h2 className="text-sm font-semibold text-ink">Profile & Currency</h2>
 
         <div>
-          <label className="mb-1.5 block text-xs font-medium text-ink-muted">Display name</label>
+          <label className="mb-1.5 block text-xs font-medium text-ink-muted">
+            ชื่อที่แสดง (ชื่อเล่น)
+          </label>
           <input
             type="text"
+            placeholder="เช่น บั๊มพ์, เอย"
             value={name}
             onChange={(e) => setName(e.target.value)}
             maxLength={80}
             className="w-full rounded-xl border border-line bg-surface px-3.5 py-2.5 text-sm text-ink focus:border-brand focus:outline-none"
             required
           />
+          <p className="mt-1 text-[11px] text-ink-muted">
+            ใช้ชื่อเล่นสั้นๆ จะอ่านง่ายกว่าชื่อจาก Google
+          </p>
         </div>
 
         <div>
