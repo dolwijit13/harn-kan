@@ -12,6 +12,7 @@ import { SegmentedControl } from "@/components/segmented-control";
 import { useWorkspace } from "@/components/workspace-provider";
 import { useLanguage } from "@/components/language-provider";
 import { formatMoneyFromDecimal } from "@/lib/currencies";
+import { sendRequest } from "@/lib/request";
 import { formatMonthLabel, getCurrentMonthString } from "@/lib/utils";
 import type { MonthlyAnalyticsResult } from "@/lib/analytics";
 import { errorText } from "@/lib/i18n";
@@ -25,14 +26,12 @@ export default function AnalyticsPage() {
 
   const analyticsQuery = useQuery({
     queryKey: ["analytics", activeGroupId, month, trendMonths],
-    queryFn: async () => {
-      const res = await fetch(
+    queryFn: () =>
+      sendRequest<MonthlyAnalyticsResult & { currency: string }>(
+        "GET",
         `/api/analytics?groupId=${activeGroupId}&month=${month}&months=${trendMonths}`,
-        { cache: "no-store" }
-      );
-      if (!res.ok) throw new Error(t("โหลดสรุปไม่สำเร็จ", "Couldn't load the summary"));
-      return res.json() as Promise<MonthlyAnalyticsResult & { currency: string }>;
-    },
+        { th: "โหลดสรุปไม่สำเร็จ", en: "Couldn't load the summary" }
+      ),
     enabled: Boolean(activeGroupId),
     placeholderData: keepPreviousData,
   });

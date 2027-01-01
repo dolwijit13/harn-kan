@@ -12,6 +12,7 @@ import { SettlementList } from "@/components/settlement-list";
 import { ActivityFeed } from "@/components/activity-feed";
 import { useLanguage } from "@/components/language-provider";
 import { SUPPORTED_CURRENCIES } from "@/lib/currencies";
+import { sendRequest } from "@/lib/request";
 import { filterSettlements } from "@/lib/timeline";
 import { formatMonthLabel, getCurrentMonthString } from "@/lib/utils";
 import type { ExpenseDTO, SettlementDTO } from "@/lib/types";
@@ -58,26 +59,24 @@ export default function ExpensesPage() {
       currency,
       search.trim(),
     ],
-    queryFn: async () => {
-      const res = await fetch(`/api/expenses?${buildFilterParams().toString()}`, {
-        cache: "no-store",
-      });
-      if (!res.ok) throw new Error(t("โหลดรายการไม่สำเร็จ", "Couldn't load the expenses"));
-      return res.json() as Promise<{ expenses: ExpenseDTO[] }>;
-    },
+    queryFn: () =>
+      sendRequest<{ expenses: ExpenseDTO[] }>(
+        "GET",
+        `/api/expenses?${buildFilterParams().toString()}`,
+        { th: "โหลดรายการไม่สำเร็จ", en: "Couldn't load the expenses" }
+      ),
     enabled: Boolean(activeGroupId) && tab === "expenses",
     placeholderData: keepPreviousData,
   });
 
   const settlementsQuery = useQuery({
     queryKey: ["settlements", activeGroupId],
-    queryFn: async () => {
-      const res = await fetch(`/api/settlements?groupId=${activeGroupId}`, {
-        cache: "no-store",
-      });
-      if (!res.ok) throw new Error(t("โหลดการโอนไม่สำเร็จ", "Couldn't load the transfers"));
-      return res.json() as Promise<{ settlements: SettlementDTO[] }>;
-    },
+    queryFn: () =>
+      sendRequest<{ settlements: SettlementDTO[] }>(
+        "GET",
+        `/api/settlements?groupId=${activeGroupId}`,
+        { th: "โหลดการโอนไม่สำเร็จ", en: "Couldn't load the transfers" }
+      ),
     enabled: Boolean(activeGroupId) && (tab === "expenses" || tab === "settlements"),
   });
 

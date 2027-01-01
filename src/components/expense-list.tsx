@@ -66,12 +66,10 @@ export function ExpenseList({
     );
 
     try {
-      const res = await fetch(`/api/expenses/${targetId}`, {
-        method: "DELETE",
+      await sendRequest("DELETE", `/api/expenses/${targetId}`, {
+        th: "ลบรายการไม่สำเร็จ",
+        en: "Couldn't delete the expense",
       });
-      if (!res.ok) {
-        throw new Error(t("ลบรายการไม่สำเร็จ", "Couldn't delete the expense"));
-      }
       await invalidateWorkspace();
     } catch {
       for (const [key, data] of previous) {

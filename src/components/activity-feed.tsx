@@ -3,6 +3,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { useWorkspace } from "./workspace-provider";
 import { useLanguage } from "./language-provider";
+import { sendRequest } from "@/lib/request";
 import { formatDateTime } from "@/lib/utils";
 import type { ActivityLogDTO } from "@/lib/types";
 
@@ -12,11 +13,11 @@ export function ActivityFeed() {
 
   const activityQuery = useQuery({
     queryKey: ["activity", activeGroupId],
-    queryFn: async () => {
-      const res = await fetch(`/api/activity?groupId=${activeGroupId}`, { cache: "no-store" });
-      if (!res.ok) throw new Error(t("โหลดความเคลื่อนไหวไม่สำเร็จ", "Couldn't load the history"));
-      return res.json() as Promise<{ logs: ActivityLogDTO[] }>;
-    },
+    queryFn: () =>
+      sendRequest<{ logs: ActivityLogDTO[] }>("GET", `/api/activity?groupId=${activeGroupId}`, {
+        th: "โหลดความเคลื่อนไหวไม่สำเร็จ",
+        en: "Couldn't load the history",
+      }),
     enabled: Boolean(activeGroupId),
   });
 
