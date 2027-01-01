@@ -17,6 +17,8 @@ describe("guessCategory", () => {
     ["กาแฟ", "coffee"],
     ["Grab ไปสนามบิน", "transport"],
     ["Movies with Fah", "entertainment"],
+    ["Teatime tea", "coffee"],
+    ["Theme  park", "entertainment"],
     ["ค่าเช่าคอนโด", "housing"],
     ["", "other"],
     ["ทดสอบ", "other"],
@@ -51,11 +53,16 @@ describe("guessCategory", () => {
   it("finds a past description inside a longer text and the reverse", () => {
     const past: Array<[string, string]> = [["ร้านป้าแดง", "food"]];
     expect(guess("ร้านป้าแดง สาขา 2", past)).toBe("food");
-    expect(guess("ป้าแดง", past)).toBe("food");
+    expect(guess("ป้า", past)).toBe("food");
+  });
+
+  it("lets a built-in word win over a longer past description", () => {
+    expect(guess("dinner", [["Dinner show", "entertainment"]])).toBe("food");
   });
 
   it("ignores a part that is too short to mean anything", () => {
     expect(guess("ป้า", [["ป้", "food"]])).toBe("other");
     expect(guess("ป้", [["ป้าแดง", "food"]])).toBe("other");
+    expect(guess("ป้", [["ป้", "food"]])).toBe("food");
   });
 });

@@ -1,6 +1,7 @@
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { DELETE, PATCH } from "@/app/api/expenses/[expenseId]/route";
 import { GET, POST } from "@/app/api/expenses/route";
+import { POST as addTransfer } from "@/app/api/settlements/route";
 import {
   addGroup,
   addUser,
@@ -61,6 +62,16 @@ describe("saving an expense", () => {
     expect(await readBalance(groupId)).toBe(5000);
     signIn(fah);
     expect(await readBalance(groupId)).toBe(-5000);
+  });
+
+  it("counts only in its own group", async () => {
+    const { id: otherId } = await addGroup(mint, fah);
+    await addExpense();
+    await call(addTransfer, {
+      body: { groupId, fromUserId: fah, toUserId: mint, amountBase: "10.00" },
+    });
+    expect(await readBalance(otherId)).toBe(0);
+    expect(await readBalance(groupId)).toBe(4000);
   });
 
   it("replaces the splits on an edit", async () => {
@@ -141,8 +152,13 @@ describe("access to expenses", () => {
 describe("learned categories", () => {
   it("lists the newest category of each description, without Other and deleted expenses", async () => {
     const travel = await getCategoryId("travel");
+    const editedId = await addExpense({ description: "Zorblax", categoryId: food });
     await addExpense({ description: "Zorblax", categoryId: food });
-    await addExpense({ description: "Zorblax", categoryId: travel });
+    await call(PATCH, {
+      method: "PATCH",
+      params: { expenseId: editedId },
+      body: expense({ description: "Zorblax", categoryId: travel }),
+    });
     await addExpense({ description: "Mystery", categoryId: await getCategoryId("other") });
     const expenseId = await addExpense({ description: "Gone" });
     await call(DELETE, { method: "DELETE", params: { expenseId } });

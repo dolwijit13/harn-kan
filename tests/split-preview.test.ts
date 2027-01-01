@@ -51,9 +51,25 @@ describe("previewSplit", () => {
     expect(result.baseCents).toBe(10000);
   });
 
-  it("accepts exact parts that add up", () => {
-    const result = preview({ splitType: "exact", participants: withValues("60", "40") });
+  it.each(["exact", "percentage"] as const)("accepts %s parts that add up", (splitType) => {
+    const result = preview({ splitType, participants: withValues("60", "40") });
     expect(result.splits?.map((s) => s.owedCents)).toEqual([6000, 4000]);
+  });
+
+  it("shows the error of a part that isn't a number", () => {
+    const result = preview({ splitType: "exact", participants: withValues("1e2", "0") });
+    expect(result.error?.en).toBe(`"1e2" isn't a valid number`);
+  });
+
+  it("converts an itemized bill with its service charge once there is a rate", () => {
+    const items = [{ name: "Pork", amount: "50", assignedUserIds: ["b"] }];
+    const draft = { splitType: "itemized", items, serviceChargePct: "10" } as const;
+    expect(preview({ ...draft, exchangeRate: "0.2" })).toMatchObject({
+      originalCents: 5500,
+      baseCents: 1100,
+      splits: [{ userId: "b", owedCents: 1100 }],
+    });
+    expect(preview({ ...draft, exchangeRate: "" })).toMatchObject({ baseCents: 0, splits: null });
   });
 
   it("adds up the items that have a price", () => {
