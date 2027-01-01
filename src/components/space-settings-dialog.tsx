@@ -42,11 +42,11 @@ export function SpaceSettingsDialog({
 
   const detailQuery = useQuery({
     queryKey: ["group", group?.id],
-    queryFn: async () => {
-      const res = await fetch(`/api/groups/${group!.id}`, { cache: "no-store" });
-      if (!res.ok) throw new Error(t("โหลดสมาชิกไม่สำเร็จ", "Couldn't load the members"));
-      return res.json() as Promise<GroupDetailDTO>;
-    },
+    queryFn: () =>
+      sendRequest<GroupDetailDTO>("GET", `/api/groups/${group!.id}`, {
+        th: "โหลดสมาชิกไม่สำเร็จ",
+        en: "Couldn't load the members",
+      }),
     enabled: Boolean(group),
   });
 

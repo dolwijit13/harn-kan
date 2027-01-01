@@ -93,13 +93,11 @@ export function ExpenseDetailSheet({
 
   const commentsQuery = useQuery({
     queryKey: ["comments", expense?.id],
-    queryFn: async () => {
-      const res = await fetch(`/api/expenses/${expense!.id}/comments`, {
-        cache: "no-store",
-      });
-      if (!res.ok) throw new Error(t("โหลดคอมเมนต์ไม่สำเร็จ", "Couldn't load the comments"));
-      return res.json() as Promise<{ comments: CommentDTO[] }>;
-    },
+    queryFn: () =>
+      sendRequest<{ comments: CommentDTO[] }>("GET", `/api/expenses/${expense!.id}/comments`, {
+        th: "โหลดคอมเมนต์ไม่สำเร็จ",
+        en: "Couldn't load the comments",
+      }),
     enabled: Boolean(expense),
   });
 
@@ -145,10 +143,10 @@ export function ExpenseDetailSheet({
     setReceiptUploading(true);
     setError(null);
     try {
-      const res = await fetch(`/api/expenses/${expense.id}/receipt`, {
-        method: "DELETE",
+      await sendRequest("DELETE", `/api/expenses/${expense.id}/receipt`, {
+        th: "ลบสลิปไม่สำเร็จ",
+        en: "Couldn't remove the receipt",
       });
-      if (!res.ok) throw new Error(t("ลบสลิปไม่สำเร็จ", "Couldn't remove the receipt"));
       setHasReceiptLocal(false);
       setReceiptUrl(null);
       await invalidateWorkspace();

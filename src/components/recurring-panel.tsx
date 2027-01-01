@@ -46,11 +46,12 @@ export function RecurringPanel() {
 
   const recurringQuery = useQuery({
     queryKey: ["recurring", activeGroupId],
-    queryFn: async () => {
-      const res = await fetch(`/api/recurring?groupId=${activeGroupId}`, { cache: "no-store" });
-      if (!res.ok) throw new Error(t("โหลดบิลประจำไม่สำเร็จ", "Couldn't load the recurring bills"));
-      return res.json() as Promise<{ recurring: RecurringExpenseDTO[] }>;
-    },
+    queryFn: () =>
+      sendRequest<{ recurring: RecurringExpenseDTO[] }>(
+        "GET",
+        `/api/recurring?groupId=${activeGroupId}`,
+        { th: "โหลดบิลประจำไม่สำเร็จ", en: "Couldn't load the recurring bills" }
+      ),
     enabled: Boolean(activeGroupId),
   });
 
@@ -118,13 +119,12 @@ export function RecurringPanel() {
     setMessage(null);
     setError(null);
     try {
-      const res = await fetch("/api/recurring/run", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ groupId: activeGroupId }),
-      });
-      if (!res.ok) throw new Error(t("บันทึกบิลไม่สำเร็จ", "Couldn't record the bills"));
-      const data = (await res.json()) as { createdCount: number; skippedCount: number };
+      const data = await sendRequest<{ createdCount: number; skippedCount: number }>(
+        "POST",
+        "/api/recurring/run",
+        { th: "บันทึกบิลไม่สำเร็จ", en: "Couldn't record the bills" },
+        { groupId: activeGroupId }
+      );
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ["recurring", activeGroupId] }),
         queryClient.invalidateQueries({ queryKey: ["activity", activeGroupId] }),
