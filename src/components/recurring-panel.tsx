@@ -167,7 +167,7 @@ export function RecurringPanel() {
           <p className="mt-1 text-sm text-ink-muted">
             {t(
               "เพิ่มค่าเช่าหรือค่าเน็ตไว้ แอปจะบันทึกให้เองเมื่อถึงวัน",
-              "Add rent or internet, and the app records it on the day it's due"
+              "Add rent, and the app records it when due"
             )}
           </p>
         </div>
@@ -182,7 +182,8 @@ export function RecurringPanel() {
                   </p>
                   <p className="text-[13px] text-ink-muted">
                     {item.isActive ? "" : t("หยุดไว้ ", "Paused. ")}
-                    {FREQUENCY_LABELS[item.frequency][language]} {t("ถัดไป", "· next")}{" "}
+                    {FREQUENCY_LABELS[item.frequency][language]}
+                    {t(" ถัดไป", ", next")}{" "}
                     {formatDisplayDate(item.nextRunDate, language)}
                   </p>
                 </div>

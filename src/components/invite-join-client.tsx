@@ -46,7 +46,7 @@ export function InviteJoinClient({ code }: { code: string }) {
           {t("มีคนชวนคุณเข้ากลุ่ม", "You're invited to a group")}
         </h1>
         <p className="mt-1 text-[17px] leading-relaxed text-ink-muted">
-          {t("เข้ากลุ่มเพื่อหารค่าใช้จ่ายด้วยกันในแอปหารกัน", "Join to split expenses together in Harn Kan")}
+          {t("เข้ากลุ่มเพื่อหารค่าใช้จ่ายด้วยกันในแอปหารกัน", "Join to split expenses together")}
         </p>
       </div>
 

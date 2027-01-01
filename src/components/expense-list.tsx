@@ -232,7 +232,7 @@ export function ExpenseList({
         }
         description={
           undoingSettlement
-            ? `${transferLabel(undoingSettlement, me?.id, t)} ${formatMoneyFromDecimal(undoingSettlement.amountBase, undoingSettlement.currency)} ${t("จะไม่ถูกนับ ยอดค้างจะกลับมาเหมือนเดิม และคนอื่นในกลุ่มจะได้แจ้งเตือน", "won't count anymore. The debt comes back, and the others in the group get a notification")}`
+            ? `${transferLabel(undoingSettlement, me?.id, t)} ${formatMoneyFromDecimal(undoingSettlement.amountBase, undoingSettlement.currency)} ${t("จะไม่ถูกนับ ยอดค้างจะกลับมาเหมือนเดิม และคนอื่นในกลุ่มจะได้แจ้งเตือน", "won't count anymore. The debt comes back, and the group is notified")}`
             : ""
         }
         confirmLabel={
