@@ -16,6 +16,7 @@ import {
   calculateMemberNetBalances,
   centsToDecimal,
   simplifyDebts,
+  type BalanceExpenseInput,
 } from "./money";
 import { HttpError, requireGroupMember } from "./security";
 import type {
@@ -76,6 +77,46 @@ function getMonthDateBounds(month: string): { start: string; end: string } {
   };
 }
 
+/** Loads what the balances of the groups are made of, and returns a lookup by group id. */
+async function getBalanceInputs(groupIds: string[]) {
+  const db = getDb();
+  const [splitRows, settlementRows] = await Promise.all([
+    db
+      .select({
+        expenseId: expenses.id,
+        groupId: expenses.groupId,
+        paidBy: expenses.paidBy,
+        deletedAt: expenses.deletedAt,
+        userId: expenseSplits.userId,
+        owedAmountBase: expenseSplits.owedAmountBase,
+      })
+      .from(expenses)
+      .innerJoin(expenseSplits, eq(expenseSplits.expenseId, expenses.id))
+      .where(and(inArray(expenses.groupId, groupIds), isNull(expenses.deletedAt))),
+    db
+      .select({
+        groupId: settlements.groupId,
+        fromUserId: settlements.fromUserId,
+        toUserId: settlements.toUserId,
+        amountBase: settlements.amountBase,
+      })
+      .from(settlements)
+      .where(and(inArray(settlements.groupId, groupIds), isNull(settlements.deletedAt))),
+  ]);
+
+  const expensesById = new Map<string, BalanceExpenseInput & { groupId: string }>();
+  for (const { expenseId, groupId, paidBy, deletedAt, userId, owedAmountBase } of splitRows) {
+    const expense = expensesById.get(expenseId) ?? { groupId, paidBy, deletedAt, splits: [] };
+    expense.splits.push({ userId, owedAmountBase });
+    expensesById.set(expenseId, expense);
+  }
+
+  return (groupId: string) => ({
+    expenses: [...expensesById.values()].filter((expense) => expense.groupId === groupId),
+    settlements: settlementRows.filter((settlement) => settlement.groupId === groupId),
+  });
+}
+
 export async function getUserGroupsSummary(
   userId: string,
   defaultCurrency: string
@@ -115,60 +156,18 @@ export async function getUserGroupsSummary(
 
   const groupIds = memberships.map((m) => m.groupId);
 
-  const [allMembers, expenseWithSplitsRows, allSettlements] = await Promise.all([
+  const [allMembers, balanceInputs] = await Promise.all([
     db
       .select({ groupId: groupMembers.groupId, userId: groupMembers.userId })
       .from(groupMembers)
       .where(inArray(groupMembers.groupId, groupIds)),
-    db
-      .select({
-        expenseId: expenses.id,
-        groupId: expenses.groupId,
-        paidBy: expenses.paidBy,
-        deletedAt: expenses.deletedAt,
-        splitUserId: expenseSplits.userId,
-        owedAmountBase: expenseSplits.owedAmountBase,
-      })
-      .from(expenses)
-      .leftJoin(expenseSplits, eq(expenseSplits.expenseId, expenses.id))
-      .where(and(inArray(expenses.groupId, groupIds), isNull(expenses.deletedAt))),
-    db
-      .select({
-        groupId: settlements.groupId,
-        fromUserId: settlements.fromUserId,
-        toUserId: settlements.toUserId,
-        amountBase: settlements.amountBase,
-      })
-      .from(settlements)
-      .where(and(inArray(settlements.groupId, groupIds), isNull(settlements.deletedAt))),
+    getBalanceInputs(groupIds),
   ]);
-
-  const expensesByGroup = new Map<
-    string,
-    Map<string, { paidBy: string; deletedAt: Date | null; splits: Array<{ userId: string; owedAmountBase: string }> }>
-  >();
-
-  for (const row of expenseWithSplitsRows) {
-    let groupMap = expensesByGroup.get(row.groupId);
-    if (!groupMap) {
-      groupMap = new Map();
-      expensesByGroup.set(row.groupId, groupMap);
-    }
-    let exp = groupMap.get(row.expenseId);
-    if (!exp) {
-      exp = { paidBy: row.paidBy, deletedAt: row.deletedAt, splits: [] };
-      groupMap.set(row.expenseId, exp);
-    }
-    if (row.splitUserId && row.owedAmountBase !== null) {
-      exp.splits.push({ userId: row.splitUserId, owedAmountBase: row.owedAmountBase });
-    }
-  }
 
   const result: GroupSummaryDTO[] = memberships.map((m) => {
     const memberIds = allMembers.filter((am) => am.groupId === m.groupId).map((am) => am.userId);
-    const groupExpenses = Array.from(expensesByGroup.get(m.groupId)?.values() ?? []);
-    const groupSettlements = allSettlements.filter((s) => s.groupId === m.groupId);
-    const net = calculateMemberNetBalances(groupExpenses, groupSettlements, memberIds);
+    const { expenses, settlements } = balanceInputs(m.groupId);
+    const net = calculateMemberNetBalances(expenses, settlements, memberIds);
     const myNetBalanceCents = net[userId] ?? 0;
 
     return {
@@ -218,8 +217,7 @@ export async function getGroupDetailForUser(
 
   const [
     memberRows,
-    expenseWithSplitsRows,
-    groupSettlements,
+    balanceInputs,
     categoryRows,
     categorizedRows,
   ] = await Promise.all([
@@ -234,25 +232,7 @@ export async function getGroupDetailForUser(
       .from(groupMembers)
       .innerJoin(users, eq(users.id, groupMembers.userId))
       .where(eq(groupMembers.groupId, groupId)),
-    db
-      .select({
-        expenseId: expenses.id,
-        paidBy: expenses.paidBy,
-        deletedAt: expenses.deletedAt,
-        splitUserId: expenseSplits.userId,
-        owedAmountBase: expenseSplits.owedAmountBase,
-      })
-      .from(expenses)
-      .leftJoin(expenseSplits, eq(expenseSplits.expenseId, expenses.id))
-      .where(and(eq(expenses.groupId, groupId), isNull(expenses.deletedAt))),
-    db
-      .select({
-        fromUserId: settlements.fromUserId,
-        toUserId: settlements.toUserId,
-        amountBase: settlements.amountBase,
-      })
-      .from(settlements)
-      .where(and(eq(settlements.groupId, groupId), isNull(settlements.deletedAt))),
+    getBalanceInputs([groupId]),
     getCachedCategories(),
     db
       .select({ description: expenses.description, categoryId: expenses.categoryId })
@@ -269,24 +249,9 @@ export async function getGroupDetailForUser(
       .limit(PAST_CATEGORY_EXPENSES),
   ]);
 
-  const expenseMap = new Map<
-    string,
-    { paidBy: string; deletedAt: Date | null; splits: Array<{ userId: string; owedAmountBase: string }> }
-  >();
-  for (const row of expenseWithSplitsRows) {
-    let exp = expenseMap.get(row.expenseId);
-    if (!exp) {
-      exp = { paidBy: row.paidBy, deletedAt: row.deletedAt, splits: [] };
-      expenseMap.set(row.expenseId, exp);
-    }
-    if (row.splitUserId && row.owedAmountBase !== null) {
-      exp.splits.push({ userId: row.splitUserId, owedAmountBase: row.owedAmountBase });
-    }
-  }
-
-  const balanceExpenses = Array.from(expenseMap.values());
+  const { expenses: activeExpenses, settlements: activeSettlements } = balanceInputs(groupId);
   const memberIds = memberRows.map((m) => m.id);
-  const netMap = calculateMemberNetBalances(balanceExpenses, groupSettlements, memberIds);
+  const netMap = calculateMemberNetBalances(activeExpenses, activeSettlements, memberIds);
   const nameMap = new Map(memberRows.map((m) => [m.id, m.name]));
 
   const members = memberRows.map((m) => {

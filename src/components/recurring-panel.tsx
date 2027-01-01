@@ -9,6 +9,7 @@ import { guessCategory } from "@/lib/category-guess";
 import { SUPPORTED_CURRENCIES, formatMoneyFromDecimal } from "@/lib/currencies";
 import { errorText, type LocalizedText } from "@/lib/i18n";
 import { centsToDecimal, decimalToCents } from "@/lib/money";
+import { sendRequest } from "@/lib/request";
 import { formatDisplayDate, getTodayDateString } from "@/lib/utils";
 import type { RecurringExpenseDTO } from "@/lib/types";
 import type { RecurringFrequency } from "@/db/schema";
@@ -61,10 +62,11 @@ export function RecurringPanel() {
     setMessage(null);
 
     try {
-      const res = await fetch("/api/recurring", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
+      await sendRequest(
+        "POST",
+        "/api/recurring",
+        { th: "เพิ่มบิลไม่สำเร็จ", en: "Couldn't add the bill" },
+        {
           groupId: activeGroup.id,
           description: description.trim(),
           originalAmount: centsToDecimal(decimalToCents(amount)),
@@ -75,12 +77,8 @@ export function RecurringPanel() {
           categoryId,
           frequency,
           nextRunDate,
-        }),
-      });
-      if (!res.ok) {
-        const body = (await res.json().catch(() => ({}))) as { error?: string };
-        throw new Error(body.error ?? t("เพิ่มบิลไม่สำเร็จ", "Couldn't add the bill"));
-      }
+        }
+      );
       setDescription("");
       setAmount("");
       setPickedCategoryId(null);

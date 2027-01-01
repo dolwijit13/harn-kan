@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { useQueryClient } from "@tanstack/react-query";
 import { useLanguage } from "./language-provider";
 import { errorText } from "@/lib/i18n";
+import { sendRequest } from "@/lib/request";
 
 export function InviteJoinClient({ code }: { code: string }) {
   const { language, t } = useLanguage();
@@ -18,16 +19,12 @@ export function InviteJoinClient({ code }: { code: string }) {
     setLoading(true);
     setError(null);
     try {
-      const res = await fetch("/api/groups/join", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ inviteCode: code }),
-      });
-      if (!res.ok) {
-        const body = (await res.json().catch(() => ({}))) as { error?: string };
-        throw new Error(body.error ?? t("ลิงก์ชวนใช้ไม่ได้", "This invite link doesn't work"));
-      }
-      const data = (await res.json()) as { group: { id: string } };
+      const data = await sendRequest<{ group: { id: string } }>(
+        "POST",
+        "/api/groups/join",
+        { th: "ลิงก์ชวนใช้ไม่ได้", en: "This invite link doesn't work" },
+        { inviteCode: code }
+      );
       if (typeof window !== "undefined") {
         window.localStorage.setItem("harn-kan:active-group-id", data.group.id);
       }

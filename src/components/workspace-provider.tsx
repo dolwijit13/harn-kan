@@ -16,7 +16,8 @@ import {
 } from "@/lib/query-cache";
 import type { ExpenseDTO, GroupDetailDTO, GroupSummaryDTO, MeDTO } from "@/lib/types";
 import { useLanguage } from "./language-provider";
-import { LocalizedError, errorText } from "@/lib/i18n";
+import { errorText, type LocalizedText } from "@/lib/i18n";
+import { sendRequest } from "@/lib/request";
 
 interface WorkspaceContextValue {
   me: MeDTO | null;
@@ -43,18 +44,10 @@ const WorkspaceContext = createContext<WorkspaceContextValue | null>(null);
 
 const ACTIVE_GROUP_KEY = "harn-kan:active-group-id";
 
-async function fetchJson<T>(url: string): Promise<T> {
-  const res = await fetch(url, { cache: "no-store" });
-  if (!res.ok) {
-    const body = (await res.json().catch(() => ({}))) as { error?: string };
-    if (body.error) throw new Error(body.error);
-    throw new LocalizedError(
-      `ทำรายการไม่สำเร็จ (${res.status})`,
-      `Something went wrong (${res.status})`
-    );
-  }
-  return res.json() as Promise<T>;
-}
+const LOAD_FAILED: LocalizedText = {
+  th: "โหลดข้อมูลไม่สำเร็จ",
+  en: "Couldn't load your data",
+};
 
 export function WorkspaceProvider({
   initialUser,
@@ -89,7 +82,7 @@ export function WorkspaceProvider({
 
   const meQuery = useQuery({
     queryKey: ["me"],
-    queryFn: () => fetchJson<MeDTO>("/api/me"),
+    queryFn: () => sendRequest<MeDTO>("GET", "/api/me", LOAD_FAILED),
     initialData: initialUser,
     initialDataUpdatedAt: 1,
     staleTime: 0,
@@ -97,7 +90,7 @@ export function WorkspaceProvider({
 
   const groupsQuery = useQuery({
     queryKey: ["groups"],
-    queryFn: () => fetchJson<{ groups: GroupSummaryDTO[] }>("/api/groups"),
+    queryFn: () => sendRequest<{ groups: GroupSummaryDTO[] }>("GET", "/api/groups", LOAD_FAILED),
     enabled: cacheHydrated,
   });
 
@@ -131,7 +124,7 @@ export function WorkspaceProvider({
 
   const groupDetailQuery = useQuery({
     queryKey: ["group", activeGroupId],
-    queryFn: () => fetchJson<GroupDetailDTO>(`/api/groups/${activeGroupId}`),
+    queryFn: () => sendRequest<GroupDetailDTO>("GET", `/api/groups/${activeGroupId}`, LOAD_FAILED),
     enabled: cacheHydrated && Boolean(activeGroupId),
   });
 

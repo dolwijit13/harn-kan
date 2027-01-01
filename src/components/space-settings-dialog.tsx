@@ -9,6 +9,7 @@ import { useWorkspace } from "./workspace-provider";
 import { useLanguage } from "./language-provider";
 import { SUPPORTED_CURRENCIES } from "@/lib/currencies";
 import { errorText } from "@/lib/i18n";
+import { sendRequest } from "@/lib/request";
 import type { GroupDetailDTO, GroupSummaryDTO } from "@/lib/types";
 
 const ACTIVE_GROUP_KEY = "harn-kan:active-group-id";
@@ -66,18 +67,12 @@ export function SpaceSettingsDialog({
     setSaved(false);
     setError(null);
     try {
-      const res = await fetch(`/api/groups/${group.id}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          name: name.trim(),
-          defaultCurrency,
-        }),
-      });
-      if (!res.ok) {
-        const body = (await res.json().catch(() => ({}))) as { error?: string };
-        throw new Error(body.error ?? t("บันทึกไม่สำเร็จ", "Couldn't save"));
-      }
+      await sendRequest(
+        "PATCH",
+        `/api/groups/${group.id}`,
+        { th: "บันทึกไม่สำเร็จ", en: "Couldn't save" },
+        { name: name.trim(), defaultCurrency }
+      );
       await invalidateWorkspace();
       setSaved(true);
       setTimeout(() => setSaved(false), 1800);
@@ -102,14 +97,11 @@ export function SpaceSettingsDialog({
     setActionLoading(true);
     setError(null);
     try {
-      const res =
-        confirmMode === "leave"
-          ? await fetch(`/api/groups/${group.id}/leave`, { method: "POST" })
-          : await fetch(`/api/groups/${group.id}`, { method: "DELETE" });
-
-      if (!res.ok) {
-        const body = (await res.json().catch(() => ({}))) as { error?: string };
-        throw new Error(body.error ?? t("ดำเนินการไม่สำเร็จ", "That didn't work. Try again"));
+      const failure = { th: "ดำเนินการไม่สำเร็จ", en: "That didn't work. Try again" };
+      if (confirmMode === "leave") {
+        await sendRequest("POST", `/api/groups/${group.id}/leave`, failure);
+      } else {
+        await sendRequest("DELETE", `/api/groups/${group.id}`, failure);
       }
 
       cleanupActiveSelection();

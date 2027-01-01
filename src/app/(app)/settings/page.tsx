@@ -11,6 +11,8 @@ import { useLanguage } from "@/components/language-provider";
 import { SUPPORTED_CURRENCIES } from "@/lib/currencies";
 import { errorText, LocalizedError, type Language } from "@/lib/i18n";
 import { clearAllPersistedCaches } from "@/lib/query-cache";
+import { sendRequest } from "@/lib/request";
+import type { MeDTO } from "@/lib/types";
 import { saveLanguage } from "./actions";
 
 const PUSH_PUBLIC_KEY = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY;
@@ -87,25 +89,12 @@ export default function SettingsPage() {
     setSaved(false);
     setError(null);
     try {
-      const res = await fetch("/api/me", {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          name: name.trim(),
-          defaultCurrency,
-        }),
-      });
-      if (!res.ok) {
-        const body = (await res.json().catch(() => ({}))) as { error?: string };
-        throw new Error(body.error ?? t("บันทึกไม่สำเร็จ", "Couldn't save"));
-      }
-      const updated = (await res.json()) as {
-        id: string;
-        name: string | null;
-        email: string;
-        image: string | null;
-        defaultCurrency: string;
-      };
+      const updated = await sendRequest<MeDTO>(
+        "PATCH",
+        "/api/me",
+        { th: "บันทึกไม่สำเร็จ", en: "Couldn't save" },
+        { name: name.trim(), defaultCurrency }
+      );
       queryClient.setQueryData(["me"], updated);
       await invalidateWorkspace();
       setSaved(true);
