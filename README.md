@@ -73,7 +73,7 @@ The app runs on Vercel. `vercel.json` schedules the recurring bills job every da
 |---|---|
 | `npm run dev` | Starts the development server |
 | `npm run build` | Creates a production build |
-| `npm run test` | Runs the unit tests |
+| `npm run test` | Runs the unit tests, and the API tests on an in-memory database |
 | `npm run typecheck` | Checks the types |
 | `npm run lint` | Runs ESLint |
 | `npm run db:push` | Creates the tables in a new database |
