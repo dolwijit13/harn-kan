@@ -6,6 +6,7 @@ The name is Thai for _split it together_. หารกัน is a web app for sp
 
 - **Groups.** Create a group for two people or more, and invite others with a link. Members sign in with Google.
 - **Expenses.** Split a bill equally, by exact amount, percentage, or shares, or have one person owe all of it. An itemized bill splits each item, and adds the service charge and VAT.
+- **Categories.** The app picks a category from the description, and learns from the past expenses of the group. You can pick another one.
 - **Currencies.** An expense in another currency converts to the group's currency at the rate for that date. You can also enter the rate yourself. The group's currency can't change after the group has expenses, transfers, or recurring bills.
 - **Balances.** The home page shows what you owe or get back, and a short list of transfers that settles the group.
 - **Transfers.** A transfer counts from the moment someone records it. The receiver can reject it, and the person who recorded it can undo it.
