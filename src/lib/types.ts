@@ -15,6 +15,11 @@ export interface CategoryDTO {
   color: string;
 }
 
+export interface PastCategoryDTO {
+  description: string;
+  categoryId: string;
+}
+
 export interface MemberDTO {
   id: string;
   name: string | null;
@@ -57,6 +62,8 @@ export interface GroupDetailDTO {
   myNetBalanceAmount: string;
   members: MemberDTO[];
   categories: CategoryDTO[];
+  /** Categories that members gave to past expenses, newest first, one per description, without "Other". */
+  pastCategories: PastCategoryDTO[];
   simplifiedDebts: SimplifiedDebtDTO[];
 }
 

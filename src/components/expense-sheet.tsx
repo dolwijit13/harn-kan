@@ -18,6 +18,7 @@ import { useWorkspace } from "./workspace-provider";
 import { useLanguage } from "./language-provider";
 import { SUPPORTED_CURRENCIES, formatMoneyFromCents, getCurrencyInfo } from "@/lib/currencies";
 import { compressReceiptImage } from "@/lib/image-compress";
+import { guessCategory } from "@/lib/category-guess";
 import { errorText, type LocalizedText } from "@/lib/i18n";
 import {
   calculateItemizedSplits,
@@ -130,10 +131,12 @@ function ExpenseForm({
       ? "equal"
       : editingExpense.splitType
   );
-  const [categoryId, setCategoryId] = useState(
-    editingExpense?.categoryId ??
-      (categories.find((c) => c.slug === "other") ?? categories[0])?.id ??
-      ""
+  // Null means the description decides.
+  const [pickedCategoryId, setPickedCategoryId] = useState(editingExpense?.categoryId ?? null);
+  const selectedCategory = useMemo(
+    () =>
+      categories.find((c) => c.id === pickedCategoryId) ?? guessCategory(description, activeGroup),
+    [categories, pickedCategoryId, description, activeGroup]
   );
   const [expenseDate, setExpenseDate] = useState(
     editingExpense?.expenseDate ?? getTodayDateString()
@@ -381,9 +384,7 @@ function ExpenseForm({
       return;
     }
 
-    const effectiveCategoryId =
-      categoryId || categories.find((c) => c.slug === "other")?.id || categories[0]?.id || "";
-    if (!effectiveCategoryId) {
+    if (!selectedCategory) {
       setError(t("ไม่พบหมวดหมู่ กรุณาลองใหม่อีกครั้ง", "No category found. Try again"));
       return;
     }
@@ -433,7 +434,7 @@ function ExpenseForm({
         exchangeRate,
         paidBy,
         splitType,
-        categoryId: effectiveCategoryId,
+        categoryId: selectedCategory.id,
         expenseDate: finalDate,
         note: note.trim() || null,
         participants: itemizedData
@@ -486,12 +487,6 @@ function ExpenseForm({
     }
   };
 
-  const selectedCategory =
-    categories.find((c) => c.id === categoryId) ??
-    categories.find((c) => c.slug === "other") ??
-    categories[0] ??
-    null;
-
   const currencyInfo = getCurrencyInfo(originalCurrency);
 
   if (view === "category") {
@@ -502,7 +497,7 @@ function ExpenseForm({
             key={cat.id}
             type="button"
             onClick={() => {
-              setCategoryId(cat.id);
+              setPickedCategoryId(cat.id);
               onViewChange("main");
             }}
             aria-pressed={cat.id === selectedCategory?.id}

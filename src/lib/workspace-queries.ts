@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, gte, ilike, inArray, isNull, lte, or } from "drizzle-orm";
+import { and, asc, desc, eq, gte, ilike, inArray, isNull, lte, ne, or } from "drizzle-orm";
 import { getDb } from "@/db";
 import {
   categories,
@@ -26,6 +26,9 @@ import type {
   SimplifiedDebtDTO,
 } from "./types";
 import { shiftMonth } from "./utils";
+
+/** Number of latest expenses that teach a group its categories. */
+const PAST_CATEGORY_EXPENSES = 500;
 
 const CATEGORIES_TTL_MS = 10 * 60_000;
 let cachedCategories: { rows: CategoryDTO[]; expiresAt: number } | null = null;
@@ -213,7 +216,13 @@ export async function getGroupDetailForUser(
     throw new HttpError(403, "คุณไม่ได้อยู่ในกลุ่มนี้", "You aren't in this group");
   }
 
-  const [memberRows, expenseWithSplitsRows, groupSettlements, categoryRows] = await Promise.all([
+  const [
+    memberRows,
+    expenseWithSplitsRows,
+    groupSettlements,
+    categoryRows,
+    categorizedRows,
+  ] = await Promise.all([
     db
       .select({
         id: users.id,
@@ -245,6 +254,19 @@ export async function getGroupDetailForUser(
       .from(settlements)
       .where(and(eq(settlements.groupId, groupId), isNull(settlements.deletedAt))),
     getCachedCategories(),
+    db
+      .select({ description: expenses.description, categoryId: expenses.categoryId })
+      .from(expenses)
+      .innerJoin(categories, eq(categories.id, expenses.categoryId))
+      .where(
+        and(
+          eq(expenses.groupId, groupId),
+          isNull(expenses.deletedAt),
+          ne(categories.slug, "other")
+        )
+      )
+      .orderBy(desc(expenses.updatedAt))
+      .limit(PAST_CATEGORY_EXPENSES),
   ]);
 
   const expenseMap = new Map<
@@ -296,6 +318,9 @@ export async function getGroupDetailForUser(
     myNetBalanceAmount: centsToDecimal(myNetBalanceCents),
     members,
     categories: categoryRows,
+    pastCategories: categorizedRows.filter(
+      (row, index) => categorizedRows.findIndex((r) => r.description === row.description) === index
+    ),
     simplifiedDebts,
   };
 }

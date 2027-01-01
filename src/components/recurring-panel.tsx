@@ -1,10 +1,11 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Pause, Play, Trash2 } from "lucide-react";
 import { useWorkspace } from "./workspace-provider";
 import { useLanguage } from "./language-provider";
+import { guessCategory } from "@/lib/category-guess";
 import { SUPPORTED_CURRENCIES, formatMoneyFromDecimal } from "@/lib/currencies";
 import { errorText, type LocalizedText } from "@/lib/i18n";
 import { centsToDecimal, decimalToCents } from "@/lib/money";
@@ -31,7 +32,12 @@ export function RecurringPanel() {
   );
   const [frequency, setFrequency] = useState<RecurringFrequency>("monthly");
   const [nextRunDate, setNextRunDate] = useState(getTodayDateString());
-  const [categoryId, setCategoryId] = useState(activeGroup?.categories[0]?.id ?? "");
+  // Null means the description decides.
+  const [pickedCategoryId, setPickedCategoryId] = useState<string | null>(null);
+  const categoryId = useMemo(
+    () => pickedCategoryId ?? (activeGroup && guessCategory(description, activeGroup)?.id),
+    [pickedCategoryId, description, activeGroup]
+  );
   const [submitting, setSubmitting] = useState(false);
   const [running, setRunning] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
@@ -66,7 +72,7 @@ export function RecurringPanel() {
           paidBy: me.id,
           splitType: "equal",
           participants: activeGroup.members.map((m) => ({ userId: m.id })),
-          categoryId: categoryId || activeGroup.categories[0]?.id,
+          categoryId,
           frequency,
           nextRunDate,
         }),
@@ -77,6 +83,7 @@ export function RecurringPanel() {
       }
       setDescription("");
       setAmount("");
+      setPickedCategoryId(null);
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ["recurring", activeGroupId] }),
         queryClient.invalidateQueries({ queryKey: ["activity", activeGroupId] }),
@@ -300,8 +307,8 @@ export function RecurringPanel() {
               </label>
               <select
                 id="bill-category"
-                value={categoryId || activeGroup?.categories[0]?.id || ""}
-                onChange={(e) => setCategoryId(e.target.value)}
+                value={categoryId ?? ""}
+                onChange={(e) => setPickedCategoryId(e.target.value)}
                 className="hk-field"
               >
                 {(activeGroup?.categories ?? []).map((cat) => (
